@@ -1,0 +1,11 @@
+.env
+.venv/
+data/cache/
+data/iptv_host_state.json
+data/player_sources.json
+**/__pycache__/
+*.py[cod]
+runtime/
+reports/iptv_summary_*.csv
+reports/iptv_attempts_*.log
+reports/iptv_report_*.md
