@@ -206,6 +206,46 @@ def build_ui(self) -> None:
             left: 14px;
             padding: 0 6px;
         }
+        QTabWidget#settingsTabs::pane {
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+            background: #0b1120;
+            top: -1px;
+        }
+        QTabWidget#settingsTabs QTabBar::tab {
+            background: #111827;
+            color: #94a3b8;
+            border: 1px solid #1e293b;
+            border-bottom: none;
+            padding: 10px 18px;
+            min-height: 24px;
+            font-size: 18px;
+            font-weight: 700;
+        }
+        QTabWidget#settingsTabs QTabBar::tab:selected {
+            background: #0f172a;
+            color: #e2e8f0;
+            border-color: #334155;
+        }
+        QFrame#settingsCard {
+            background-color: #0f172a;
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+        }
+        QLabel#settingsCardTitle {
+            color: #e2e8f0;
+            font-size: 14px;
+            font-weight: 700;
+            border: none;
+            background: transparent;
+        }
+        QLabel#settingsCardSubtitle {
+            color: #94a3b8;
+            font-size: 12px;
+            font-weight: 500;
+            border: none;
+            background: transparent;
+        }
         QScrollArea {
             border: none;
             background: transparent;

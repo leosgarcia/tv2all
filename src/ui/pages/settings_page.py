@@ -1,36 +1,22 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Callable
 
 try:
-    from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-    from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPixmap
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import (
         QComboBox,
         QFormLayout,
         QFrame,
-        QGraphicsOpacityEffect,
-        QGridLayout,
-        QGroupBox,
         QHBoxLayout,
         QHeaderView,
         QLabel,
         QLineEdit,
-        QListWidget,
-        QListWidgetItem,
-        QMessageBox,
         QPushButton,
-        QScrollArea,
         QSizePolicy,
-        QSlider,
         QSpinBox,
-        QSplitter,
-        QStackedWidget,
-        QStatusBar,
         QTableWidget,
-        QTableWidgetItem,
         QTabWidget,
-        QToolBar,
         QVBoxLayout,
         QWidget,
     )
@@ -39,21 +25,109 @@ except ImportError as exc:
         "PySide6 não está instalado. Execute: python -m pip install -r requirements-player.txt"
     ) from exc
 
-from image_loader import ImageLoader
+
+def _make_tab_page() -> tuple[QWidget, QVBoxLayout]:
+    page = QWidget()
+    layout = QVBoxLayout(page)
+    layout.setContentsMargins(18, 18, 18, 18)
+    layout.setSpacing(22)
+    return page, layout
+
+
+def _make_card(title: str, subtitle: str | None = None) -> tuple[QFrame, QVBoxLayout]:
+    card = QFrame()
+    card.setObjectName("settingsCard")
+    card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(16, 16, 16, 16)
+    layout.setSpacing(12)
+
+    title_label = QLabel(title)
+    title_label.setObjectName("settingsCardTitle")
+    layout.addWidget(title_label)
+
+    if subtitle:
+        subtitle_label = QLabel(subtitle)
+        subtitle_label.setObjectName("settingsCardSubtitle")
+        subtitle_label.setWordWrap(True)
+        layout.addWidget(subtitle_label)
+
+    return card, layout
+
+
+def _make_form(parent: QWidget) -> QFormLayout:
+    form = QFormLayout(parent)
+    form.setVerticalSpacing(8)
+    form.setHorizontalSpacing(16)
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+    form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    return form
+
+
+def _add_form_to_card(card_layout: QVBoxLayout) -> QFormLayout:
+    form_container = QWidget()
+    form_container.setObjectName("settingsForm")
+    form = _make_form(form_container)
+    card_layout.addWidget(form_container)
+    return form
+
+
+def _make_action_row(*buttons: QPushButton) -> QWidget:
+    row = QWidget()
+    layout = QHBoxLayout(row)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(8)
+    layout.addStretch(1)
+    for button in buttons:
+        layout.addWidget(button)
+    return row
+
+
+def _bind_adaptive_table_height(table: QTableWidget) -> Callable[[], None]:
+    def _resize() -> None:
+        try:
+            header_height = table.horizontalHeader().height() or 32
+            row_height = table.verticalHeader().defaultSectionSize() or 44
+            visible_rows = min(max(table.rowCount(), 1), 5)
+            height = header_height + (visible_rows * row_height) + 18
+            table.setMinimumHeight(max(132, height))
+            table.setMaximumHeight(max(132, min(272, height)))
+        except RuntimeError:
+            return
+
+    model = table.model()
+    model.rowsInserted.connect(_resize)
+    model.rowsRemoved.connect(_resize)
+    model.modelReset.connect(_resize)
+    _resize()
+    return _resize
+
 
 def build_settings_page(self) -> QWidget:
     page = QWidget()
     layout = QVBoxLayout(page)
-    layout.setContentsMargins(24, 24, 24, 24)
+    layout.setContentsMargins(16, 16, 16, 16)
+    layout.setSpacing(0)
 
-    scroll = QScrollArea()
-    scroll.setWidgetResizable(True)
-    content = QWidget()
-    c_layout = QVBoxLayout(content)
+    tabs = QTabWidget()
+    tabs.setObjectName("settingsTabs")
+    layout.addWidget(tabs)
 
-    # Seção de Fontes / Servidores
-    src_group = QGroupBox("Adicionar Fonte de Canais / Playlist")
-    form = QFormLayout(src_group)
+    sources_tab, sources_layout = _make_tab_page()
+    network_tab, network_layout = _make_tab_page()
+    security_tab, security_layout = _make_tab_page()
+
+    tabs.addTab(sources_tab, "Fontes")
+    tabs.addTab(network_tab, "Rede e Reprodução")
+    tabs.addTab(security_tab, "Segurança e Backup")
+
+    # Aba Fontes: cadastro e fontes salvas.
+    source_card, source_layout = _make_card(
+        "Fonte de Canais / Playlist",
+        "Cadastre listas M3U, Xtream Codes ou portais Stalker.",
+    )
+    form = _add_form_to_card(source_layout)
 
     self.inp_src_name = QLineEdit()
     self.inp_src_name.setPlaceholderText("Ex: Minha Assinatura Principal")
@@ -70,6 +144,7 @@ def build_settings_page(self) -> QWidget:
     self.inp_src_pass = QLineEdit()
     self.inp_src_pass.setPlaceholderText("Senha (deixe em branco para Stalker)")
     self.inp_src_pass.setEchoMode(QLineEdit.EchoMode.Password)
+    self.inp_src_pass.setMaximumWidth(340)
 
     form.addRow("Nome da Fonte:", self.inp_src_name)
     form.addRow("Tipo de Protocolo:", self.combo_src_type)
@@ -77,22 +152,18 @@ def build_settings_page(self) -> QWidget:
     form.addRow("Usuário / MAC:", self.inp_src_user)
     form.addRow("Senha:", self.inp_src_pass)
 
-    # Botões de Ação do Formulário
-    btn_box = QHBoxLayout()
     self.btn_add_source = QPushButton("➕ Salvar e Carregar Fonte")
     self.btn_add_source.clicked.connect(self._save_new_source)
     self.btn_cancel_edit = QPushButton("✖ Cancelar Edição")
     self.btn_cancel_edit.setVisible(False)
     self.btn_cancel_edit.clicked.connect(self._cancel_editing_source)
-    btn_box.addWidget(self.btn_add_source)
-    btn_box.addWidget(self.btn_cancel_edit)
-    form.addRow("", btn_box)
+    source_layout.addWidget(_make_action_row(self.btn_cancel_edit, self.btn_add_source))
+    sources_layout.addWidget(source_card)
 
-    c_layout.addWidget(src_group)
-
-    # Seção de Fontes Cadastradas
-    saved_group = QGroupBox("Minhas Fontes e Assinaturas Salvas")
-    saved_layout = QVBoxLayout(saved_group)
+    saved_card, saved_layout = _make_card(
+        "Fontes Salvas",
+        "Gerencie as assinaturas e playlists cadastradas.",
+    )
     self.table_sources = QTableWidget()
     self.table_sources.setColumnCount(4)
     self.table_sources.setHorizontalHeaderLabels(["Nome", "Tipo", "URL / Servidor", "Ações"])
@@ -101,13 +172,17 @@ def build_settings_page(self) -> QWidget:
     self.table_sources.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
     self.table_sources.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
     self.table_sources.verticalHeader().setDefaultSectionSize(44)
-    self.table_sources.setMinimumHeight(220)
+    self._resize_sources_table = _bind_adaptive_table_height(self.table_sources)
     saved_layout.addWidget(self.table_sources)
-    c_layout.addWidget(saved_group)
+    sources_layout.addWidget(saved_card)
+    sources_layout.addStretch(1)
 
-    # Seção de DNS Anti-Bloqueio & Rede
-    dns_group = QGroupBox("DNS Anti-Bloqueio & Resolução de Rede")
-    dns_form = QFormLayout(dns_group)
+    # Aba Rede e Reprodução: conectividade, buffer e motor de vídeo.
+    dns_card, dns_layout = _make_card(
+        "DNS Anti-Bloqueio",
+        "Escolha o resolvedor usado para listas, APIs e streams.",
+    )
+    dns_form = _add_form_to_card(dns_layout)
 
     self.combo_dns = QComboBox()
     self.combo_dns.addItem("🚀 Cloudflare DNS (1.1.1.1 / 1.0.0.1 - Recomendado)", "cloudflare")
@@ -121,17 +196,19 @@ def build_settings_page(self) -> QWidget:
     self.inp_custom_dns = QLineEdit("1.1.1.1, 1.0.0.1")
     self.inp_custom_dns.setPlaceholderText("Ex: 1.1.1.1, 1.0.0.1 ou 8.8.8.8")
     self.inp_custom_dns.setEnabled(False)
+    self.inp_custom_dns.setMaximumWidth(460)
     dns_form.addRow("IPs do DNS:", self.inp_custom_dns)
 
     btn_apply_dns = QPushButton("⚡ Aplicar DNS Agora")
     btn_apply_dns.clicked.connect(self._apply_dns_settings)
-    dns_form.addRow("", btn_apply_dns)
+    dns_layout.addWidget(_make_action_row(btn_apply_dns))
+    network_layout.addWidget(dns_card)
 
-    c_layout.addWidget(dns_group)
-
-    # Seção de Desempenho e Zapping
-    perf_group = QGroupBox("Ajustes de Motor de Vídeo & Aceleração (Desempenho)")
-    perf_form = QFormLayout(perf_group)
+    streaming_card, streaming_layout = _make_card(
+        "Streaming e Reprodução",
+        "Ajustes de aceleração, buffer e cabeçalhos HTTP usados na reprodução.",
+    )
+    perf_form = _add_form_to_card(streaming_layout)
 
     self.combo_hwdec = QComboBox()
     self.combo_hwdec.addItem("Decodificação por Hardware Automática (HW+)", "auto-safe")
@@ -143,35 +220,41 @@ def build_settings_page(self) -> QWidget:
     self.spin_buffer = QSpinBox()
     self.spin_buffer.setRange(2, 60)
     self.spin_buffer.setValue(self.buffer_config.cache_secs)
+    self.spin_buffer.setMaximumWidth(100)
     perf_form.addRow("Buffer de Rede (Segundos):", self.spin_buffer)
 
     self.inp_ua = QLineEdit(self.buffer_config.user_agent)
     perf_form.addRow("User-Agent HTTP:", self.inp_ua)
+    network_layout.addWidget(streaming_card)
+    network_layout.addStretch(1)
 
-    c_layout.addWidget(perf_group)
-
-    # Seção de Controle Parental & Backup
-    sec_group = QGroupBox("Segurança, PIN Parental & Backup")
-    sec_form = QFormLayout(sec_group)
+    # Aba Segurança e Backup: PIN parental e exportação/importação.
+    parental_card, parental_layout = _make_card(
+        "Controle Parental",
+        "Defina o PIN usado para desbloquear conteúdo protegido nesta sessão.",
+    )
+    sec_form = _add_form_to_card(parental_layout)
 
     self.inp_new_pin = QLineEdit()
     self.inp_new_pin.setPlaceholderText("Definir novo PIN (4 dígitos)")
     self.inp_new_pin.setEchoMode(QLineEdit.EchoMode.Password)
+    self.inp_new_pin.setMaximumWidth(160)
     btn_save_pin = QPushButton("🔒 Salvar PIN Parental")
     btn_save_pin.clicked.connect(self._save_parental_pin)
     sec_form.addRow("PIN Parental:", self.inp_new_pin)
-    sec_form.addRow("", btn_save_pin)
+    parental_layout.addWidget(_make_action_row(btn_save_pin))
+    security_layout.addWidget(parental_card)
 
+    backup_card, backup_layout = _make_card(
+        "Backup",
+        "Exporte ou restaure as configurações salvas do player.",
+    )
     btn_export = QPushButton("📤 Exportar Backup de Configurações")
     btn_export.clicked.connect(self._export_backup)
     btn_import = QPushButton("📥 Importar Backup")
     btn_import.clicked.connect(self._import_backup)
-    sec_form.addRow("Backup & Sync:", btn_export)
-    sec_form.addRow("", btn_import)
+    backup_layout.addWidget(_make_action_row(btn_export, btn_import))
+    security_layout.addWidget(backup_card)
+    security_layout.addStretch(1)
 
-    c_layout.addWidget(sec_group)
-    c_layout.addStretch()
-
-    scroll.setWidget(content)
-    layout.addWidget(scroll)
     return page
