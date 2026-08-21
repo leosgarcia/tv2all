@@ -209,19 +209,36 @@ class ProPlayerWindow(QMainWindow):
         self.multi_combos.clear()
         num_screens = self.grid_mode_combo.currentData() or 4
         cols = 2 if num_screens <= 4 else 3
+        rows = (num_screens + cols - 1) // cols
+        self.multi_grid_layout.setContentsMargins(0, 0, 0, 0)
+        self.multi_grid_layout.setHorizontalSpacing(8)
+        self.multi_grid_layout.setVerticalSpacing(8)
+        for col in range(cols):
+            self.multi_grid_layout.setColumnStretch(col, 1)
+            self.multi_grid_layout.setColumnMinimumWidth(col, 0)
+        for row in range(rows):
+            self.multi_grid_layout.setRowStretch(row, 1)
+            self.multi_grid_layout.setRowMinimumHeight(row, 0)
 
         for i in range(num_screens):
             slot_widget = QFrame()
+            slot_widget.setMinimumSize(0, 0)
+            slot_widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
             slot_widget.setStyleSheet("background-color: #121824; border: 1px solid #334155; border-radius: 8px;")
             slot_layout = QVBoxLayout(slot_widget)
             slot_layout.setContentsMargins(6, 6, 6, 6)
+            slot_layout.setSpacing(6)
 
             header_box = QHBoxLayout()
+            header_box.setSpacing(6)
             lbl_slot = QLabel(f"Slot {i + 1}")
+            lbl_slot.setFixedWidth(44)
             lbl_slot.setStyleSheet("font-weight: bold; color: #38bdf8;")
             header_box.addWidget(lbl_slot)
 
             combo_chan = QComboBox()
+            combo_chan.setMinimumWidth(0)
+            combo_chan.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             combo_chan.addItem("-- Escolha o canal --", "")
             for ch in self.channels:
                 combo_chan.addItem(ch.name, ch.url)
@@ -229,6 +246,8 @@ class ProPlayerWindow(QMainWindow):
             self.multi_combos.append(combo_chan)
 
             btn_audio = QPushButton(f"🔊 Áudio {i + 1}")
+            btn_audio.setFixedWidth(88)
+            btn_audio.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             btn_audio.clicked.connect(lambda _, slot=i: self.multiview_manager.set_focus_audio(slot))
             header_box.addWidget(btn_audio)
 
@@ -237,6 +256,8 @@ class ProPlayerWindow(QMainWindow):
             screen = QLabel("Sem sinal")
             screen.setObjectName("video_screen")
             screen.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            screen.setMinimumSize(0, 0)
+            screen.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
             slot_layout.addWidget(screen, 1)
             self.multi_screens.append(screen)
 
