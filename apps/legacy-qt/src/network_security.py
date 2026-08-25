@@ -13,10 +13,11 @@ from url_security import redact_url
 
 # Limites de download centralizados e documentados
 MAX_IMAGE_BYTES = 10 * 1024 * 1024          # 10 MB
-MAX_M3U_BYTES = 25 * 1024 * 1024            # 25 MB
+MAX_M3U_BYTES = 100 * 1024 * 1024           # 100 MB (suporta listas públicas e comerciais com >500k linhas)
 MAX_EPG_COMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MB
 MAX_EPG_DECOMPRESSED_BYTES = 250 * 1024 * 1024 # 250 MB
 MAX_JSON_API_BYTES = 10 * 1024 * 1024       # 10 MB
+
 
 DEFAULT_TIMEOUT_SECONDS = 12.0
 DEFAULT_CHUNK_SIZE = 64 * 1024              # 64 KB

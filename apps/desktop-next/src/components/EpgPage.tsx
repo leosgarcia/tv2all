@@ -33,9 +33,14 @@ import {
 import { SourceProfile, Channel, EpgProgram } from "../types";
 import { ChannelLogo } from "./ChannelLogo";
 
-export function EpgPage() {
-  const [profiles, setProfiles] = useState<SourceProfile[]>([]);
-  const [selectedProfile, setSelectedProfile] = useState<SourceProfile | null>(null);
+import { useProfile } from "../ProfileContext";
+
+interface EpgPageProps {
+  onNavigateSettings?: () => void;
+}
+
+export function EpgPage({ onNavigateSettings }: EpgPageProps) {
+  const { activeProfile, activeProfileId, profiles } = useProfile();
   const [channels, setChannels] = useState<Channel[]>([]);
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -64,37 +69,39 @@ export function EpgPage() {
   const feedbackTimerRef = useRef<any>(null);
   const lastRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
 
-  // Carrega lista de perfis e catálogo de canais
+  // Reage à mudança do perfil ativo carregando canais do catálogo
   useEffect(() => {
-    async function init() {
-      try {
-        const profs = await fetchProfiles();
-        setProfiles(profs);
-        const active = profs.find((p) => p.enabled) || profs[0] || null;
-        setSelectedProfile(active);
-        if (active) {
-          const res = await fetchCatalog(active.profile_id);
+    async function loadCatalog() {
+      if (activeProfile) {
+        try {
+          const res = await fetchCatalog(activeProfile.profile_id);
           setChannels(res.channels || []);
           if (res.channels && res.channels.length > 0) {
             setSelectedChannel(res.channels[0]);
+          } else {
+            setSelectedChannel(null);
           }
+        } catch (err) {
+          console.error("Erro ao carregar catálogo para EPG:", err);
         }
-      } catch (err) {
-        console.error("Erro ao inicializar página EPG:", err);
+      } else {
+        setChannels([]);
+        setSelectedChannel(null);
       }
     }
-    init();
-  }, []);
+    loadCatalog();
+  }, [activeProfileId]);
+
 
   // Ao mudar de canal selecionado, busca o EPG
   useEffect(() => {
-    if (!selectedChannel || !selectedProfile) return;
+    if (!selectedChannel || !activeProfile) return;
 
     async function loadEpg() {
       setLoadingEpg(true);
       try {
         const streamId = selectedChannel?.stream_id || selectedChannel?.id || "";
-        const progs = await fetchShortEpg(selectedProfile!.profile_id, streamId);
+        const progs = await fetchShortEpg(activeProfile!.profile_id, streamId);
         setEpgPrograms(progs);
       } catch (err) {
         console.error("Erro ao buscar EPG do canal:", err);
@@ -105,7 +112,7 @@ export function EpgPage() {
     }
 
     loadEpg();
-  }, [selectedChannel, selectedProfile]);
+  }, [selectedChannel, activeProfileId]);
 
   // Grupos únicos de canais
   const categories = useMemo(() => {
@@ -128,17 +135,17 @@ export function EpgPage() {
 
   // Sincroniza XMLTV completo sob demanda
   async function handleSyncXmltv() {
-    if (!selectedProfile) return;
+    if (!activeProfile) return;
     setSyncingXmltv(true);
     setSyncMessage(null);
     try {
-      const res = await syncEpg(selectedProfile.profile_id);
+      const res = await syncEpg(activeProfile.profile_id);
       setSyncMessage(`EPG atualizado com sucesso (${res.programs} programas em ${res.channels} canais)`);
       setTimeout(() => setSyncMessage(null), 4000);
       // Recarrega o EPG do canal atual
       if (selectedChannel) {
         const streamId = selectedChannel.stream_id || selectedChannel.id;
-        const progs = await fetchShortEpg(selectedProfile.profile_id, streamId);
+        const progs = await fetchShortEpg(activeProfile.profile_id, streamId);
         setEpgPrograms(progs);
       }
     } catch (err: any) {
@@ -148,6 +155,7 @@ export function EpgPage() {
       setSyncingXmltv(false);
     }
   }
+
 
   // Reproduz programa ao vivo
   async function handlePlayLive(channel: Channel) {
@@ -269,6 +277,29 @@ export function EpgPage() {
   }
 
   const now = new Date();
+
+  // Estado vazio se não houver fonte
+  if (!activeProfileId || profiles.length === 0) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center bg-[#0f172a] text-[#ebf4ff] p-8 select-none">
+        <div className="max-w-md w-full bg-[#111827] border border-[#273343] rounded-2xl p-8 text-center space-y-4 shadow-2xl">
+          <div className="w-16 h-16 rounded-full bg-[#0ea5e9]/10 border border-[#0ea5e9]/30 flex items-center justify-center mx-auto text-[#0ea5e9]">
+            <Calendar className="w-8 h-8" />
+          </div>
+          <h2 className="text-lg font-bold text-[#ebf4ff]">Nenhuma Fonte Conectada</h2>
+          <p className="text-xs text-[#8798ae] leading-relaxed">
+            Para visualizar a Grade de Programação (EPG) e reproduzir Replay/Catch-up, cadastre e selecione sua lista nas configurações.
+          </p>
+          <button
+            onClick={onNavigateSettings}
+            className="w-full py-2.5 px-4 bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold rounded-xl text-xs transition-colors shadow-lg shadow-[#0ea5e9]/20"
+          >
+            Ir para Configurações de Fontes
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col bg-[#0b101d] text-[#ebf4ff] overflow-hidden select-none">

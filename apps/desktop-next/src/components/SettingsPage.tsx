@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { SourceProfile, AppSettings, DnsTestResult } from "../types";
+import { useProfile } from "../ProfileContext";
 import {
   fetchProfiles,
   createProfile,
@@ -12,10 +13,11 @@ import {
   importBackup,
   testDnsResolution,
 } from "../api";
-import { Server, Globe, Shield, Plus, Trash2, Save, Download, Upload, Check, ShieldAlert, Info, Languages } from "lucide-react";
+import { Server, Globe, Shield, Plus, Trash2, Save, Download, Upload, Check, ShieldAlert, Info, Languages, Play, CheckCircle } from "lucide-react";
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation();
+  const { activeProfileId, setActiveProfile, refreshProfiles } = useProfile();
   const [activeTab, setActiveTab] = useState<"sources" | "network" | "security" | "disclaimer" | "about">("sources");
   const [profiles, setProfiles] = useState<SourceProfile[]>([]);
   const [settings, setSettings] = useState<AppSettings>({});
@@ -68,10 +70,11 @@ export function SettingsPage() {
       setSourceUrl("");
       setUsername("");
       setPassword("");
+      await refreshProfiles();
       loadData();
       flashSaved();
     } catch (err) {
-      console.error("Erro ao criar perfil:", err);
+      console.error("Erro ao adicionar perfil:", err);
     }
   }
 
@@ -283,28 +286,61 @@ export function SettingsPage() {
           <div className="bg-[#111827] border border-[#273343] rounded-xl p-5">
             <h2 className="text-sm font-bold mb-4 text-[#38bdf8]">Fontes Salvas</h2>
             <div className="space-y-2">
-              {profiles.map((p) => (
-                <div
-                  key={p.profile_id}
-                  className="flex items-center justify-between p-3 bg-[#080d18] border border-[#273343] rounded-lg"
-                >
-                  <div>
-                    <div className="font-semibold text-xs text-[#ebf4ff]">{p.name}</div>
-                    <div className="text-[11px] text-[#8798ae] flex items-center gap-2 mt-0.5">
-                      <span className="uppercase font-bold text-[#0ea5e9]">{p.source_type}</span>
-                      <span>•</span>
-                      <span className="truncate max-w-[200px]">{p.source}</span>
+              {profiles.map((p) => {
+                const isActive = p.profile_id === activeProfileId;
+                return (
+                  <div
+                    key={p.profile_id}
+                    className={`flex items-center justify-between p-3 bg-[#080d18] border rounded-lg transition-all ${
+                      isActive ? "border-[#10b981]/50 bg-[#10b981]/5" : "border-[#273343]"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-xs text-[#ebf4ff]">{p.name}</span>
+                        {isActive && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#10b981]/20 text-[#10b981] border border-[#10b981]/40 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+                            EM USO
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[#8798ae] flex items-center gap-2 mt-0.5">
+                        <span className="uppercase font-bold text-[#0ea5e9]">{p.source_type}</span>
+                        <span>•</span>
+                        <span className="truncate max-w-[200px]">{p.source}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {!isActive && (
+                        <button
+                          onClick={async () => {
+                            await setActiveProfile(p.profile_id);
+                            await refreshProfiles();
+                            loadData();
+                          }}
+                          className="flex items-center gap-1 px-2.5 py-1.5 bg-[#1f293d] hover:bg-[#0ea5e9] text-[#cbd5e1] hover:text-white rounded-lg text-xs font-semibold transition-colors"
+                          title="Usar esta fonte como ativa"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>Carregar</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={async () => {
+                          await handleDeleteProfile(p.profile_id);
+                          await refreshProfiles();
+                          loadData();
+                        }}
+                        className="p-2 text-[#ef4444] hover:bg-[#ef4444]/10 rounded-lg transition-colors"
+                        title="Excluir Fonte"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleDeleteProfile(p.profile_id)}
-                    className="p-2 text-[#ef4444] hover:bg-[#ef4444]/10 rounded-lg transition-colors"
-                    title="Excluir Fonte"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
               {profiles.length === 0 && (
                 <div className="text-center py-8 text-xs text-[#8798ae]">
                   Nenhuma fonte cadastrada. Use o formulário ao lado para adicionar.
@@ -314,6 +350,7 @@ export function SettingsPage() {
           </div>
         </div>
       )}
+
 
       {/* Tab 2: Rede e Conectividade DNS */}
       {activeTab === "network" && (

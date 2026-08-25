@@ -8,8 +8,9 @@ import { VodPage } from "./components/VodPage";
 import { EpgPage } from "./components/EpgPage";
 import { MultiviewPage } from "./components/MultiviewPage";
 import { SettingsPage } from "./components/SettingsPage";
+import { ProfileProvider } from "./ProfileContext";
 
-export default function App() {
+function MainContent() {
   const [currentTab, setCurrentTab] = useState("live");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isSwitchingTab, setIsSwitchingTab] = useState(false);
@@ -55,17 +56,17 @@ export default function App() {
   return (
     <div className="flex flex-col h-screen w-screen bg-[#0f172a] text-[#ebf4ff] overflow-hidden select-none">
       {/* Titlebar frameless (esconde em fullscreen) */}
-      {!isFullscreen && <Titlebar />}
+      {!isFullscreen && <Titlebar onNavigateSettings={() => handleSelectTab("settings")} />}
 
       {/* Main layout: Sidebar + Conteúdo */}
       <div className="flex flex-1 overflow-hidden">
         {!isFullscreen && <Sidebar currentTab={currentTab} onSelectTab={handleSelectTab} />}
 
         <main className="flex-1 flex flex-col overflow-hidden relative">
-          {currentTab === "live" && <LiveTvPage />}
-          {currentTab === "movies" && <VodPage key="movies" type="movies" />}
-          {currentTab === "series" && <VodPage key="series" type="series" />}
-          {currentTab === "epg" && <EpgPage />}
+          {currentTab === "live" && <LiveTvPage onNavigateSettings={() => handleSelectTab("settings")} />}
+          {currentTab === "movies" && <VodPage key="movies" type="movies" onNavigateSettings={() => handleSelectTab("settings")} />}
+          {currentTab === "series" && <VodPage key="series" type="series" onNavigateSettings={() => handleSelectTab("settings")} />}
+          {currentTab === "epg" && <EpgPage onNavigateSettings={() => handleSelectTab("settings")} />}
           {currentTab === "multiview" && <MultiviewPage />}
           {currentTab === "settings" && <SettingsPage />}
         </main>
@@ -73,3 +74,12 @@ export default function App() {
     </div>
   );
 }
+
+export default function App() {
+  return (
+    <ProfileProvider>
+      <MainContent />
+    </ProfileProvider>
+  );
+}
+

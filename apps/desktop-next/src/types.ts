@@ -35,6 +35,7 @@ export interface SourceProfile {
 }
 
 export interface AppSettings {
+  active_profile_id?: string | null;
   dns_mode?: "system" | "cloudflare" | "google" | "quad9" | "custom" | string;
   dns_servers?: string[];
   allow_local_network?: boolean;
@@ -44,6 +45,7 @@ export interface AppSettings {
   disclaimer_accepted?: boolean;
   parental_pin_hash?: string | null;
 }
+
 
 export interface PlaybackTarget {
   originalScheme: "http" | "https";

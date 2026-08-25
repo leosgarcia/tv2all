@@ -40,17 +40,17 @@ import {
   SeriesEpisode,
 } from "../types";
 import { useNativePlayerViewport } from "../hooks/useNativePlayerViewport";
+import { useProfile } from "../ProfileContext";
 
 interface VodPageProps {
-  type: "movies" | "series";
+  type?: "movies" | "series";
+  onNavigateSettings?: () => void;
 }
 
-export function VodPage({ type: initialType }: VodPageProps) {
+export function VodPage({ type: initialType = "movies", onNavigateSettings }: VodPageProps) {
+  const { activeProfile, activeProfileId, profiles } = useProfile();
   const [activeTab, setActiveTab] = useState<"movies" | "series">(initialType);
-  const [profiles, setProfiles] = useState<SourceProfile[]>([]);
-  const [selectedProfile, setSelectedProfile] = useState<SourceProfile | null>(null);
 
-  // Catálogo bruto
   const [movies, setMovies] = useState<VodItem[]>([]);
   const [series, setSeries] = useState<VodItem[]>([]);
   const [movieCategories, setMovieCategories] = useState<Record<string, string>>({});
@@ -95,6 +95,7 @@ export function VodPage({ type: initialType }: VodPageProps) {
   const osdTimerRef = useRef<any>(null);
   const fixedType = initialType;
 
+
   // Sincroniza estado quando a rota muda, mas mantém a tela travada no tipo pedido
   useEffect(() => {
     setActiveTab(initialType);
@@ -103,27 +104,16 @@ export function VodPage({ type: initialType }: VodPageProps) {
     setVisibleCount(60);
   }, [initialType]);
 
-  // Carrega lista de perfis
+  // Reage à troca de perfil ativo carregando catálogo
   useEffect(() => {
-    async function init() {
-      try {
-        setLoading(true);
-        const profs = await fetchProfiles();
-        setProfiles(profs);
-        const active = profs.find((p) => p.enabled) || profs[0] || null;
-        setSelectedProfile(active);
-        if (active) {
-          await loadCatalog(active);
-        } else {
-          setLoading(false);
-        }
-      } catch (err: any) {
-        setErrorMessage(err?.message || "Erro ao conectar com o backend");
-        setLoading(false);
-      }
+    if (activeProfile) {
+      loadCatalog(activeProfile);
+    } else {
+      setMovies([]);
+      setSeries([]);
+      setLoading(false);
     }
-    init();
-  }, []);
+  }, [activeProfileId]);
 
   async function loadCatalog(profile: SourceProfile) {
     try {
@@ -219,8 +209,8 @@ export function VodPage({ type: initialType }: VodPageProps) {
     setSeriesDetail(null);
     setLoadingSeriesDetail(true);
     try {
-      if (selectedProfile && (item.stream_id || item.id)) {
-        const detail = await fetchSeriesDetail(selectedProfile.profile_id, item.stream_id || item.id!);
+      if (activeProfile && (item.stream_id || item.id)) {
+        const detail = await fetchSeriesDetail(activeProfile.profile_id, item.stream_id || item.id!);
         setSeriesDetail(detail);
         const seasonKeys = Object.keys(detail.seasons || {});
         if (seasonKeys.length > 0) {
@@ -233,6 +223,7 @@ export function VodPage({ type: initialType }: VodPageProps) {
       setLoadingSeriesDetail(false);
     }
   }
+
 
   // Reproduz Filme
   async function handlePlayMovie(item: VodItem) {
@@ -525,6 +516,29 @@ export function VodPage({ type: initialType }: VodPageProps) {
     fullscreenInsets: isFullscreen && osdVisible ? { bottom: 128 } : undefined,
     extraDeps: [osdVisible],
   });
+
+  // Estado vazio se não houver fonte
+  if (!activeProfileId || profiles.length === 0) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center bg-[#0f172a] text-[#ebf4ff] p-8 select-none">
+        <div className="max-w-md w-full bg-[#111827] border border-[#273343] rounded-2xl p-8 text-center space-y-4 shadow-2xl">
+          <div className="w-16 h-16 rounded-full bg-[#0ea5e9]/10 border border-[#0ea5e9]/30 flex items-center justify-center mx-auto text-[#0ea5e9]">
+            <Film className="w-8 h-8" />
+          </div>
+          <h2 className="text-lg font-bold text-[#ebf4ff]">Nenhuma Fonte Conectada</h2>
+          <p className="text-xs text-[#8798ae] leading-relaxed">
+            Para explorar o catálogo de Filmes e Séries, cadastre e selecione sua lista M3U ou Xtream Codes nas configurações.
+          </p>
+          <button
+            onClick={onNavigateSettings}
+            className="w-full py-2.5 px-4 bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold rounded-xl text-xs transition-colors shadow-lg shadow-[#0ea5e9]/20"
+          >
+            Ir para Configurações de Fontes
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

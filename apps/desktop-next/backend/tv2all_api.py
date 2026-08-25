@@ -55,6 +55,7 @@ class FavoritePayload(BaseModel):
 
 
 class SettingsPayload(BaseModel):
+    active_profile_id: Optional[str] = None
     dns_mode: Optional[str] = None
     dns_servers: Optional[list[str]] = None
     allow_local_network: Optional[bool] = None
@@ -297,6 +298,11 @@ def create_profile(payload: ProfilePayload) -> dict[str, Any]:
         if store.is_available():
             store.save_secret(build_credential_target(profile.profile_id), profile.password)
     source_store.add(profile)
+    # Se for a primeira fonte cadastrada, define-a automaticamente como ativa
+    current_active = source_store.settings.get("active_profile_id")
+    if not current_active:
+        source_store.settings["active_profile_id"] = profile.profile_id
+        source_store.save()
     return profile.to_dict()
 
 
@@ -306,6 +312,14 @@ def delete_profile(profile_id: str) -> dict[str, bool]:
     for index, profile in enumerate(source_store.profiles):
         if profile.profile_id == profile_id:
             source_store.remove(index)
+            # Se a fonte removida era a ativa, atualiza para a primeira restante ou None
+            current_active = source_store.settings.get("active_profile_id")
+            if current_active == profile_id:
+                if source_store.profiles:
+                    source_store.settings["active_profile_id"] = source_store.profiles[0].profile_id
+                else:
+                    source_store.settings["active_profile_id"] = None
+                source_store.save()
             return {"ok": True}
     raise HTTPException(status_code=404, detail="Perfil não encontrado")
 

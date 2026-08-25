@@ -66,9 +66,14 @@ interface PlayerDiagnostics {
   duration?: number;
 }
 
-export function LiveTvPage() {
-  const [profiles, setProfiles] = useState<SourceProfile[]>([]);
-  const [selectedProfile, setSelectedProfile] = useState<string>("");
+import { useProfile } from "../ProfileContext";
+
+interface LiveTvPageProps {
+  onNavigateSettings?: () => void;
+}
+
+export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
+  const { activeProfileId, activeProfile, profiles, loading: loadingProfile } = useProfile();
   const [channels, setChannels] = useState<Channel[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -174,21 +179,15 @@ export function LiveTvPage() {
     return () => clearInterval(interval);
   }, [showDiagnostics]);
 
-  // 3. Inicializa perfis e favoritos
+  // 3. Inicializa player e favoritos
   useEffect(() => {
     async function init() {
       try {
         invoke("player_create").catch(() => {});
-        const profs = await fetchProfiles();
-        setProfiles(profs);
-        if (profs.length > 0) {
-          setSelectedProfile(profs[0].profile_id);
-          loadChannelCatalog(profs[0].profile_id);
-        }
         const favs = await fetchFavorites();
         setFavorites(new Set(favs));
       } catch (err) {
-        console.error("Erro ao inicializar LiveTvPage:", err);
+        console.error("Erro ao inicializar favoritos:", err);
       }
     }
     init();
@@ -198,6 +197,19 @@ export function LiveTvPage() {
       invoke("player_destroy").catch(() => {});
     };
   }, []);
+
+  // 4. Reage a mudanças do activeProfileId recarregando o catálogo
+  useEffect(() => {
+    if (activeProfileId) {
+      setCurrentChannel(null);
+      setSelectedCategory("all");
+      loadChannelCatalog(activeProfileId);
+    } else {
+      setChannels([]);
+      setCurrentChannel(null);
+    }
+  }, [activeProfileId]);
+
 
   // 4. Carrega catálogo da fonte
   async function loadChannelCatalog(profId: string, force = false) {
@@ -217,14 +229,23 @@ export function LiveTvPage() {
     }
   }
 
-  // 5. Categorias computadas em tempo real
+  // 5. Categorias computadas em tempo real (com suporte a categorias compostas "A;B" ou "A/B")
   const computedCategories = useMemo(() => {
     const countsMap = new Map<string, number>();
 
     channels.forEach((ch) => {
       if (ch.visible === false) return;
-      const grp = ch.group ? ch.group.trim().replace(/\s+/g, " ") : "Sem categoria";
-      countsMap.set(grp, (countsMap.get(grp) || 0) + 1);
+      const rawGrp = ch.group ? ch.group.trim().replace(/\s+/g, " ") : "Sem categoria";
+      
+      // Se a playlist contiver categorias múltiplas separadas por ';' (padrão IPTV-org),
+      // decompõe para que o canal apareça em cada uma das categorias individuais
+      const subGroups = rawGrp.includes(";")
+        ? rawGrp.split(";").map((s) => s.trim()).filter(Boolean)
+        : [rawGrp];
+
+      subGroups.forEach((grp) => {
+        countsMap.set(grp, (countsMap.get(grp) || 0) + 1);
+      });
     });
 
     return Array.from(countsMap.entries())
@@ -237,9 +258,10 @@ export function LiveTvPage() {
     return channels.filter((ch) => favorites.has(ch.streamUrl || ch.url || "")).length;
   }, [channels, favorites]);
 
-  // 6. Filtro combinado
+  // 6. Filtro combinado de canais por categoria e busca
   const filteredChannels = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const selCatNorm = selectedCategory.trim().toLowerCase();
 
     return channels.filter((ch) => {
       if (ch.visible === false) return false;
@@ -248,19 +270,26 @@ export function LiveTvPage() {
       const isFav = favorites.has(chUrl);
 
       let matchesCategory = false;
-      if (selectedCategory === "all") {
+      if (selCatNorm === "all") {
         matchesCategory = true;
-      } else if (selectedCategory === "favorites") {
+      } else if (selCatNorm === "favorites") {
         matchesCategory = isFav;
       } else {
-        const grp = ch.group ? ch.group.trim().replace(/\s+/g, " ") : "Sem categoria";
-        matchesCategory = grp === selectedCategory;
+        const rawGrp = ch.group ? ch.group.trim().replace(/\s+/g, " ") : "Sem categoria";
+        const subGroups = (rawGrp.includes(";")
+          ? rawGrp.split(";").map((s) => s.trim()).filter(Boolean)
+          : [rawGrp]
+        ).map((s) => s.toLowerCase());
+
+        matchesCategory = subGroups.includes(selCatNorm);
       }
 
       const matchesSearch = query === "" || ch.name.toLowerCase().includes(query);
       return matchesCategory && matchesSearch;
     });
   }, [channels, selectedCategory, searchQuery, favorites]);
+
+
 
   useNativePlayerViewport({
     active: Boolean(currentChannel),
@@ -293,8 +322,8 @@ export function LiveTvPage() {
         httpHost: target.customDnsApplied ? target.logicalHost : undefined,
       });
 
-      if (selectedProfile && ch.epg_id) {
-        fetchShortEpg(selectedProfile, ch.epg_id).then((progs) => {
+      if (activeProfileId && ch.epg_id) {
+        fetchShortEpg(activeProfileId, ch.epg_id).then((progs) => {
           if (progs && progs.length > 0) {
             setEpgNow(progs[0].title);
             setEpgDesc(progs[0].description || "Sem sinopse disponível.");
@@ -305,6 +334,7 @@ export function LiveTvPage() {
       } else {
         setEpgNow("Programação ao vivo");
       }
+
     } catch (err: any) {
       setPlayerState("error");
       setPlayerErrorMessage(String(err) || "Falha ao iniciar reprodução.");
@@ -759,19 +789,41 @@ export function LiveTvPage() {
     );
   }
 
-  {/* ======================= MODO JANELA (3 COLUNAS) ======================= */}
+  // Estado vazio quando nenhuma fonte está cadastrada
+  if (!loadingProfile && (!activeProfileId || profiles.length === 0)) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center bg-[#0f172a] text-[#ebf4ff] p-8 select-none">
+        <div className="max-w-md w-full bg-[#111827] border border-[#273343] rounded-2xl p-8 text-center space-y-4 shadow-2xl">
+          <div className="w-16 h-16 rounded-full bg-[#0ea5e9]/10 border border-[#0ea5e9]/30 flex items-center justify-center mx-auto text-[#0ea5e9]">
+            <Tv className="w-8 h-8" />
+          </div>
+          <h2 className="text-lg font-bold text-[#ebf4ff]">Nenhuma Fonte Conectada</h2>
+          <p className="text-xs text-[#8798ae] leading-relaxed">
+            Para assistir à TV Ao Vivo, cadastre sua lista M3U, Xtream Codes ou Stalker Portal nas configurações.
+          </p>
+          <button
+            onClick={onNavigateSettings}
+            className="w-full py-2.5 px-4 bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold rounded-xl text-xs transition-colors shadow-lg shadow-[#0ea5e9]/20"
+          >
+            Ir para Configurações de Fontes
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-[#0f172a]" onMouseMove={triggerOsd}>
-      {/* Banner: Cache obsoleto */}
+    <div className="flex-1 flex flex-col bg-[#0f172a] text-[#ebf4ff] overflow-hidden select-none relative" onMouseMove={triggerOsd}>
+      {/* Banner de aviso quando catálogo estiver em fallback offline */}
       {catalogStale.stale && (
-        <div className="flex items-center gap-2 px-4 py-2 bg-amber-900/40 border-b border-amber-700/50 text-amber-300 text-xs">
-          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
-          <span className="flex-1">
+        <div className="bg-amber-950/80 border-b border-amber-500/40 px-3 py-1 text-[11px] text-amber-200 flex items-center justify-between gap-2 z-20 flex-shrink-0">
+          <span className="flex items-center gap-1.5 truncate">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
             <strong>Lista em modo offline</strong> — servidor indisponível ({catalogStale.error?.slice(0, 80)}).
             Exibindo canais do último cache salvo.
           </span>
           <button
-            onClick={() => loadChannelCatalog(selectedProfile, true)}
+            onClick={() => activeProfileId && loadChannelCatalog(activeProfileId, true)}
             className="flex-shrink-0 px-2 py-0.5 rounded bg-amber-700/50 hover:bg-amber-600/60 text-amber-200 transition-colors"
           >
             Tentar novamente
@@ -788,13 +840,14 @@ export function LiveTvPage() {
               Categorias
             </span>
             <button
-              onClick={() => loadChannelCatalog(selectedProfile, true)}
+              onClick={() => activeProfileId && loadChannelCatalog(activeProfileId, true)}
               className="p-1 rounded hover:bg-[#111827] text-[#8798ae] hover:text-[#38bdf8] transition-colors"
               title="Atualizar lista da fonte"
               aria-label="Atualizar categorias e canais"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingCatalog ? "animate-spin text-[#0ea5e9]" : ""}`} />
             </button>
+
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-0.5 pr-1">
