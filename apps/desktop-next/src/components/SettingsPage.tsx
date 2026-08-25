@@ -1,0 +1,544 @@
+import React, { useState, useEffect } from "react";
+import { SourceProfile, AppSettings, DnsTestResult } from "../types";
+import {
+  fetchProfiles,
+  createProfile,
+  deleteProfile,
+  fetchSettings,
+  updateSettings,
+  setParentalPin,
+  exportBackup,
+  importBackup,
+  testDnsResolution,
+} from "../api";
+import { Server, Globe, Shield, Plus, Trash2, Save, Download, Upload, Check } from "lucide-react";
+
+export function SettingsPage() {
+  const [activeTab, setActiveTab] = useState<"sources" | "network" | "security">("sources");
+  const [profiles, setProfiles] = useState<SourceProfile[]>([]);
+  const [settings, setSettings] = useState<AppSettings>({});
+  const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
+
+  // DNS Test
+  const [testHost, setTestHost] = useState("");
+  const [isTestingDns, setIsTestingDns] = useState(false);
+  const [testResult, setTestResult] = useState<DnsTestResult | null>(null);
+
+  // Form Fonte
+  const [sourceName, setSourceName] = useState("");
+  const [sourceType, setSourceType] = useState<"xtream" | "m3u" | "stalker">("xtream");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [rememberPassword, setRememberPassword] = useState(true);
+
+  // Form PIN
+  const [newPin, setNewPin] = useState("");
+  const [pinSuccess, setPinSuccess] = useState(false);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  async function loadData() {
+    try {
+      const profs = await fetchProfiles();
+      setProfiles(profs);
+      const sets = await fetchSettings();
+      setSettings(sets);
+    } catch (err) {
+      console.error("Erro ao carregar configurações:", err);
+    }
+  }
+
+  async function handleAddProfile(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await createProfile({
+        name: sourceName,
+        source_type: sourceType,
+        source: sourceUrl,
+        username: username || undefined,
+        password: password || undefined,
+        remember_password: rememberPassword,
+      });
+      setSourceName("");
+      setSourceUrl("");
+      setUsername("");
+      setPassword("");
+      loadData();
+      flashSaved();
+    } catch (err) {
+      console.error("Erro ao criar perfil:", err);
+    }
+  }
+
+  async function handleDeleteProfile(id: string) {
+    if (!confirm("Tem certeza que deseja excluir esta fonte?")) return;
+    try {
+      await deleteProfile(id);
+      loadData();
+    } catch (err) {
+      console.error("Erro ao deletar perfil:", err);
+    }
+  }
+
+  async function handleSaveSettings() {
+    try {
+      await updateSettings(settings);
+      flashSaved();
+    } catch (err) {
+      console.error("Erro ao salvar settings:", err);
+    }
+  }
+
+  async function handleSetPin(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPin.length < 4) return;
+    try {
+      await setParentalPin(newPin);
+      setNewPin("");
+      setPinSuccess(true);
+      setTimeout(() => setPinSuccess(false), 3000);
+    } catch (err) {
+      console.error("Erro ao definir PIN:", err);
+    }
+  }
+
+  function flashSaved() {
+    setSavedSuccess(true);
+    setTimeout(() => setSavedSuccess(false), 3000);
+  }
+
+  return (
+    <div className="flex-1 flex flex-col bg-[#0f172a] text-[#ebf4ff] overflow-y-auto p-6 select-none">
+      <div className="flex items-center justify-between border-b border-[#273343] pb-4 mb-6">
+        <div>
+          <h1 className="text-xl font-bold">Configurações do TV2All</h1>
+          <p className="text-xs text-[#8798ae]">Gerenciamento de fontes, rede, decodificação e segurança.</p>
+        </div>
+        {savedSuccess && (
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#58d38e]/20 text-[#58d38e] text-xs font-semibold">
+            <Check className="w-4 h-4" />
+            Configurações salvas com sucesso!
+          </div>
+        )}
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-[#273343] mb-6">
+        <button
+          onClick={() => setActiveTab("sources")}
+          className={`flex items-center gap-2 px-4 py-2 border-b-2 text-xs font-semibold transition-colors ${
+            activeTab === "sources"
+              ? "border-[#0ea5e9] text-[#38bdf8]"
+              : "border-transparent text-[#8798ae] hover:text-[#ebf4ff]"
+          }`}
+        >
+          <Server className="w-4 h-4" />
+          Fontes e Playlists
+        </button>
+        <button
+          onClick={() => setActiveTab("network")}
+          className={`flex items-center gap-2 px-4 py-2 border-b-2 text-xs font-semibold transition-colors ${
+            activeTab === "network"
+              ? "border-[#0ea5e9] text-[#38bdf8]"
+              : "border-transparent text-[#8798ae] hover:text-[#ebf4ff]"
+          }`}
+        >
+          <Globe className="w-4 h-4" />
+          Rede e Reprodução
+        </button>
+        <button
+          onClick={() => setActiveTab("security")}
+          className={`flex items-center gap-2 px-4 py-2 border-b-2 text-xs font-semibold transition-colors ${
+            activeTab === "security"
+              ? "border-[#0ea5e9] text-[#38bdf8]"
+              : "border-transparent text-[#8798ae] hover:text-[#ebf4ff]"
+          }`}
+        >
+          <Shield className="w-4 h-4" />
+          Segurança e Backup
+        </button>
+      </div>
+
+      {/* Tab 1: Fontes */}
+      {activeTab === "sources" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="bg-[#111827] border border-[#273343] rounded-xl p-5">
+            <h2 className="text-sm font-bold mb-4 flex items-center gap-2 text-[#38bdf8]">
+              <Plus className="w-4 h-4" />
+              Adicionar Nova Fonte
+            </h2>
+            <form onSubmit={handleAddProfile} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-[#8798ae] mb-1 font-medium">Nome do Perfil</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Minha Assinatura Principal"
+                  value={sourceName}
+                  onChange={(e) => setSourceName(e.target.value)}
+                  className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[#8798ae] mb-1 font-medium">Tipo de Protocolo</label>
+                <select
+                  value={sourceType}
+                  onChange={(e) => setSourceType(e.target.value as any)}
+                  className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+                >
+                  <option value="xtream">Xtream Codes API</option>
+                  <option value="m3u">M3U / M3U8 Playlist</option>
+                  <option value="stalker">Stalker Portal / MAC</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[#8798ae] mb-1 font-medium">URL / Servidor</label>
+                <input
+                  type="url"
+                  required
+                  placeholder="http://servidor.exemplo:8080"
+                  value={sourceUrl}
+                  onChange={(e) => setSourceUrl(e.target.value)}
+                  className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+                />
+              </div>
+
+              {sourceType === "xtream" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[#8798ae] mb-1 font-medium">Usuário</label>
+                    <input
+                      type="text"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[#8798ae] mb-1 font-medium">Senha</label>
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 pt-2">
+                <input
+                  type="checkbox"
+                  id="remember"
+                  checked={rememberPassword}
+                  onChange={(e) => setRememberPassword(e.target.checked)}
+                  className="accent-[#0ea5e9]"
+                />
+                <label htmlFor="remember" className="text-[#cbd5e1]">
+                  Lembrar senha neste dispositivo (Cofre Seguro do Windows)
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full mt-3 bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold py-2.5 rounded-lg transition-colors shadow-lg shadow-[#0ea5e9]/20"
+              >
+                Cadastrar e Carregar Fonte
+              </button>
+            </form>
+          </div>
+
+          {/* Lista de Fontes Cadastradas */}
+          <div className="bg-[#111827] border border-[#273343] rounded-xl p-5">
+            <h2 className="text-sm font-bold mb-4 text-[#38bdf8]">Fontes Salvas</h2>
+            <div className="space-y-2">
+              {profiles.map((p) => (
+                <div
+                  key={p.profile_id}
+                  className="flex items-center justify-between p-3 bg-[#080d18] border border-[#273343] rounded-lg"
+                >
+                  <div>
+                    <div className="font-semibold text-xs text-[#ebf4ff]">{p.name}</div>
+                    <div className="text-[11px] text-[#8798ae] flex items-center gap-2 mt-0.5">
+                      <span className="uppercase font-bold text-[#0ea5e9]">{p.source_type}</span>
+                      <span>•</span>
+                      <span className="truncate max-w-[200px]">{p.source}</span>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleDeleteProfile(p.profile_id)}
+                    className="p-2 text-[#ef4444] hover:bg-[#ef4444]/10 rounded-lg transition-colors"
+                    title="Excluir Fonte"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+              {profiles.length === 0 && (
+                <div className="text-center py-8 text-xs text-[#8798ae]">
+                  Nenhuma fonte cadastrada. Use o formulário ao lado para adicionar.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2: Rede e Conectividade DNS */}
+      {activeTab === "network" && (
+        <div className="max-w-3xl bg-[#111827] border border-[#273343] rounded-xl p-6 space-y-6 text-xs">
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-bold text-[#38bdf8] flex items-center gap-2">
+                <Globe className="w-4 h-4" />
+                Conectividade e DNS Personalizado
+              </h3>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-[#0ea5e9]/20 text-[#38bdf8] border border-[#0ea5e9]/40 font-mono">
+                Ativo: {settings.dns_mode || "system"}
+              </span>
+            </div>
+            <p className="text-[#8798ae] text-[11px] mb-4">
+              O DNS configurado afeta exclusivamente as conexões internas do TV2All e <strong className="text-white">não altera as configurações de rede do Windows</strong>.
+            </p>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[#cbd5e1] mb-1 font-medium">Modo de Resolução DNS</label>
+                <select
+                  value={settings.dns_mode || "system"}
+                  onChange={(e) => {
+                    const newMode = e.target.value;
+                    setSettings({ ...settings, dns_mode: newMode });
+                  }}
+                  className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+                >
+                  <option value="system">💻 DNS do Sistema (Padrão do Windows)</option>
+                  <option value="cloudflare">🚀 Cloudflare DNS (1.1.1.1 / 1.0.0.1)</option>
+                  <option value="google">🌐 Google Public DNS (8.8.8.8 / 8.8.4.4)</option>
+                  <option value="quad9">🛡️ Quad9 DNS Seguro (9.9.9.9 / 149.112.112.112)</option>
+                  <option value="custom">⚙️ Personalizado (Servidores IP explícitos)</option>
+                </select>
+              </div>
+
+              {settings.dns_mode === "custom" && (
+                <div>
+                  <label className="block text-[#cbd5e1] mb-1 font-medium">
+                    Servidores DNS Personalizados (IPs separados por vírgula)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 1.1.1.1, 8.8.8.8, 2606:4700:4700::1111"
+                    value={(settings.dns_servers || []).join(", ")}
+                    onChange={(e) => {
+                      const list = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
+                      setSettings({ ...settings, dns_servers: list });
+                    }}
+                    className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9] font-mono text-[11px]"
+                  />
+                  <span className="text-[10px] text-[#8798ae] mt-1 block">
+                    * Digite apenas endereços IP IPv4 ou IPv6 válidos. Hostnames não são aceitos como servidor DNS.
+                  </span>
+                </div>
+              )}
+
+              {/* Opção Rede Local */}
+              <div className="bg-[#080d18] border border-[#273343] rounded-lg p-3 space-y-2">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.allow_local_network)}
+                    onChange={(e) => setSettings({ ...settings, allow_local_network: e.target.checked })}
+                    className="accent-[#0ea5e9] w-3.5 h-3.5"
+                  />
+                  <span className="text-[#ebf4ff] font-medium text-xs">
+                    Permitir fontes na rede local (IPs privados / RFC1918)
+                  </span>
+                </label>
+                <p className="text-[11px] text-[#8798ae] pl-5">
+                  Por padrão, destinos em faixas privadas (192.168.x.x, 10.x.x.x, 127.0.0.1) são bloqueados por segurança. Marque apenas se você possuir um servidor de IPTV na sua própria rede doméstica.
+                </p>
+              </div>
+
+              {/* Ferramenta de Teste de Resolução */}
+              <div className="bg-[#080d18] border border-[#273343] rounded-lg p-4 space-y-3">
+                <div className="font-semibold text-xs text-[#38bdf8] flex items-center gap-1.5">
+                  <Server className="w-3.5 h-3.5" />
+                  Testar Resolução DNS
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Digite um hostname (ex: bymart628.com ou seu servidor)"
+                    value={testHost}
+                    onChange={(e) => setTestHost(e.target.value)}
+                    className="flex-1 bg-[#111827] border border-[#273343] rounded-lg px-3 py-1.5 text-xs text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+                  />
+                  <button
+                    type="button"
+                    disabled={isTestingDns || !testHost.trim()}
+                    onClick={async () => {
+                      if (!testHost.trim()) return;
+                      setIsTestingDns(true);
+                      setTestResult(null);
+                      try {
+                        const res = await testDnsResolution({
+                          host: testHost.trim(),
+                          dns_mode: settings.dns_mode || "system",
+                          dns_servers: settings.dns_servers,
+                          allow_local_network: settings.allow_local_network,
+                        });
+                        setTestResult(res);
+                      } catch (err: any) {
+                        setTestResult({
+                          status: "timeout",
+                          message: "Erro ao executar teste de resolução",
+                          ips_count: 0,
+                        });
+                      } finally {
+                        setIsTestingDns(false);
+                      }
+                    }}
+                    className="px-4 py-1.5 bg-[#1f293d] hover:bg-[#273343] text-[#38bdf8] border border-[#0ea5e9]/40 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
+                  >
+                    {isTestingDns ? "Testando..." : "Testar Resolução"}
+                  </button>
+                </div>
+
+                {testResult && (
+                  <div
+                    className={`p-3 rounded-lg border text-xs space-y-1 ${
+                      testResult.status === "resolved"
+                        ? "bg-[#10b981]/10 border-[#10b981]/30 text-[#10b981]"
+                        : testResult.status === "system"
+                        ? "bg-[#0ea5e9]/10 border-[#0ea5e9]/30 text-[#38bdf8]"
+                        : "bg-[#ef4444]/10 border-[#ef4444]/30 text-[#ef4444]"
+                    }`}
+                  >
+                    <div className="font-bold flex items-center justify-between">
+                      <span>Status: {testResult.status.toUpperCase()}</span>
+                      {testResult.ip_family && (
+                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-black/30">
+                          {testResult.ip_family}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#cbd5e1]">{testResult.message}</div>
+                    {testResult.masked_ip && (
+                      <div className="text-[10px] font-mono text-[#94a3b8]">
+                        IP Resolvido (mascarado): {testResult.masked_ip}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="h-px bg-[#273343]" />
+
+          {/* Configurações de Hardware & Cache */}
+          <div className="space-y-4">
+            <h3 className="text-sm font-bold text-[#38bdf8]">Aceleração de Hardware & Cache (libmpv)</h3>
+
+            <div>
+              <label className="block text-[#cbd5e1] mb-1 font-medium">Decodificação de Vídeo</label>
+              <select
+                value={settings.hwdec || "auto-safe"}
+                onChange={(e) => setSettings({ ...settings, hwdec: e.target.value })}
+                className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+              >
+                <option value="auto-safe">⚡ Automática Segura (auto-safe) - Recomendado</option>
+                <option value="d3d11va">Direct3D 11 (d3d11va - Nativo Windows)</option>
+                <option value="nvdec">NVIDIA NVDEC (nvdec)</option>
+                <option value="no">Desativada (Software)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[#cbd5e1] mb-1 font-medium">
+                Buffer de Rede: {settings.cache_secs || 10} segundos
+              </label>
+              <input
+                type="range"
+                min="2"
+                max="60"
+                value={settings.cache_secs || 10}
+                onChange={(e) => setSettings({ ...settings, cache_secs: parseInt(e.target.value, 10) })}
+                className="w-full accent-[#0ea5e9] cursor-pointer"
+              />
+            </div>
+          </div>
+
+          <button
+            onClick={handleSaveSettings}
+            className="flex items-center justify-center gap-2 w-full bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold py-2.5 rounded-lg transition-colors shadow-lg shadow-[#0ea5e9]/20"
+          >
+            <Save className="w-4 h-4" />
+            Salvar Preferências de Conectividade & Hardware
+          </button>
+        </div>
+      )}
+
+      {/* Tab 3: Segurança e Backup */}
+      {activeTab === "security" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+          <div className="bg-[#111827] border border-[#273343] rounded-xl p-5">
+            <h2 className="text-sm font-bold mb-3 text-[#38bdf8]">Controle Parental</h2>
+            <form onSubmit={handleSetPin} className="space-y-3">
+              <label className="block text-[#8798ae] font-medium">Cadastrar / Alterar PIN (4 dígitos)</label>
+              <input
+                type="password"
+                maxLength={4}
+                required
+                placeholder="****"
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value)}
+                className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] text-center tracking-widest text-base focus:outline-none focus:border-[#0ea5e9]"
+              />
+              <button
+                type="submit"
+                className="w-full bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold py-2 rounded-lg transition-colors"
+              >
+                Definir PIN Seguro (PBKDF2)
+              </button>
+              {pinSuccess && (
+                <div className="text-[#58d38e] text-center font-semibold mt-2">PIN atualizado com sucesso!</div>
+              )}
+            </form>
+          </div>
+
+          <div className="bg-[#111827] border border-[#273343] rounded-xl p-5 space-y-4">
+            <h2 className="text-sm font-bold text-[#38bdf8]">Backup de Configurações</h2>
+            <p className="text-[#8798ae]">
+              Exporte suas fontes e preferências em arquivo JSON seguro (senhas nunca são exportadas).
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={async () => {
+                  const data = await exportBackup();
+                  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = "tv2all_backup.json";
+                  a.click();
+                }}
+                className="flex-1 flex items-center justify-center gap-2 bg-[#1f293d] hover:bg-[#273343] text-white py-2.5 rounded-lg transition-colors font-medium"
+              >
+                <Download className="w-4 h-4 text-[#38bdf8]" />
+                Exportar JSON
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

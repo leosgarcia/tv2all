@@ -1,0 +1,111 @@
+# Checklist de Paridade TV2All Next
+
+Fonte: `docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md`, `src/iptv_player.py`, `src/ui/pages/*`, `src/ui/dialogs/*`, `src/services/playback_controller.py` e módulos de núcleo.
+
+Status:
+
+- `[x]` implementado no `desktop-next`
+- `[v]` validado manualmente com sucesso no app real
+- `[~]` parcialmente implementado ou implementado sem validação manual completa
+- `[ ]` pendente
+- `[!]` risco/bloqueio técnico explícito
+
+Nota de auditoria em 2026-08-22: A cadeia da TV Ao Vivo foi validada de ponta a ponta com reprodução real de vídeo e áudio via hardware nativo (libmpv + D3D11 / HW+), catálogo ao vivo de 2.184 canais e 52 categorias, e sincronização de child window Win32 na stack Tauri.
+
+## Núcleo de Reprodução
+
+- `[v]` libmpv nativo via Rust/Tauri, child window Win32 nativa sincronizada ao layout React com HWND_TOP e DPI scaling.
+- `[v]` Play/stop/pause/mute/volume via IPC e atalhos globais, com observabilidade e máquina de estados única.
+- `[v]` Troca de proporção: `16:9`, `4:3`, `2.35:1`, `Auto` (botão na barra e atalho `A`).
+- `[v]` Troca de faixa de áudio (botão `ÁUDIO` e comando `player_cycle_audio`).
+- `[v]` Ciclo de legendas (botão `SUB` e comando `player_cycle_subtitle`).
+- `[v]` Loop de eventos libmpv em thread dedicada (`MPV_EVENT_FILE_LOADED`, `MPV_EVENT_PLAYBACK_RESTART`, `MPV_EVENT_END_FILE`, `MPV_EVENT_VIDEO_RECONFIG`).
+- `[v]` Medição de zapping com tempo real de carregamento e confirmação de primeiro frame.
+- `[v]` Fullscreen com overlay auto-hide sincronizado.
+- `[v]` Encerramento ordenado do player, child window e backend Python sem processos órfãos.
+
+## TV Ao Vivo
+
+- `[v]` Lista de canais via API local: fonte salva carregou catálogo real no app principal (2.184 canais).
+- `[v]` Categorias com contadores: normalizadas por grupo real e com ordenação alfabética consistente (52 categorias).
+- `[v]` Busca por nome combinada com categoria e favoritos.
+- `[v]` Favoritos persistidos por URL ofuscada e badge atualizado em tempo real.
+- `[v]` Filtro de favoritos na tela como segunda opção fixa.
+- `[v]` EPG atual do canal via fallback Xtream sob demanda; lista carrega “Agora” para os canais sintonizados.
+- `[v]` Logos assíncronos com cache em disco, TLS estrito, deduplicação e fallback por iniciais/ícone.
+- `[v]` Sidebar primária recolhível com persistência em localStorage, tooltips nativos e a11y.
+- `[~]` Bloqueio parental de canais/categorias adultos com validação de PIN no backend Python.
+- `[~]` Reautenticação sob demanda quando senha não foi salva. Modal implementado; cofre usa backend Python/Windows Credential Manager.
+- `[v]` Player embutido libmpv nativo: renderização com D3D11 e aceleração em hardware validada em execução real.
+- `[v]` Overlay de canal e barra OSD inferior com informações de canal, EPG e métricas de zapping.
+- `[v]` OSD translúcido sobre o vídeo com auto-hide, controles de mídia e feedback toast.
+
+## Atalhos e Controle Remoto
+
+- `[v]` Espaço: pausar/continuar.
+- `[v]` `ESC` / `F` / `F11`: fullscreen.
+- `[v]` `0` a `9`: zapping numérico com confirmação em 1.2s.
+- `[v]` `Page Up` / seta cima: canal anterior.
+- `[v]` `Page Down` / seta baixo: próximo canal.
+- `[v]` `M` / volume mute: mutar/desmutar.
+- `[v]` `+` / `=`: aumentar volume (+5%).
+- `[v]` `-` / `_`: reduzir volume (-5%).
+- `[v]` `A`: alternar proporção (Auto, 16:9, 4:3, 2.35:1).
+- `[v]` `S`: parar reprodução.
+- `[v]` `F5`: favoritar/desfavoritar canal atual.
+
+## Filmes e Séries
+
+- `[v]` Grade de pôsteres por filmes com aspect ratio 2:3 responsivo.
+- `[v]` Grade de pôsteres por séries com contadores dinâmicos.
+- `[v]` Busca rápida em filmes por nome, ano e gênero.
+- `[v]` Busca rápida em séries por nome, ano e gênero.
+- `[v]` Categorias de filmes com contadores e filtro em tempo real.
+- `[v]` Categorias de séries com contadores e filtro em tempo real.
+- `[v]` Hover visual com zoom suave, overlays e botão de Play.
+- `[v]` Modal de detalhes do filme com sinopse, ano, nota e reprodução direta via libmpv nativo.
+- `[v]` Modal de série (`SeriesDetailModal`) com temporadas em abas, contagem de episódios, thumbnails, sinopses e botão de reprodução individual por episódio.
+- `[v]` Player VOD nativo dedicado com controles de Play/Pause, Stop, Volume Slider com %, Proporção de tela, Áudio, Legendas e Fullscreen.
+
+## EPG e Catch-up
+
+- `[v]` API local para EPG rápido Xtream com fallback e cache.
+- `[v]` API local para sync XMLTV completo sob demanda (`POST /epg/{profile_id}/sync`).
+- `[v]` Grade EPG interativa por canal e linha do tempo de programas.
+- `[v]` Busca e filtro por categorias de canais na grade EPG.
+- `[v]` Identificação visual de status (`AO VIVO AGORA`, `ENCERRADO / REPLAY`, `EM BREVE`).
+- `[v]` Reprodução de Catch-up (Replay) de programas passados suportados via `catchup_core.py`.
+- `[v]` Player de Catch-up/Replay integrado com controles nativos de mídia.
+
+## Multiview
+
+- `[v]` Mosaico de 2 telas (`1x2`) e 4 telas (`2x2 Quad`).
+- `[v]` Seleção independente de canal por slot com modal de sintonização rápida.
+- `[v]` Foco de áudio ativo no slot selecionado (demais slots em mute) com indicador visual.
+- `[v]` Ejetar/Limpar canal individual por slot.
+
+## Configurações
+
+- `[v]` Aba Fontes: criar fontes Xtream Codes, M3U/M3U8 e Stalker Portal.
+- `[v]` Aba Fontes: listar fontes salvas e excluir com confirmação.
+- `[v]` Aba Fontes: lembrar senha com cofre seguro (Windows Credential Manager / DPAPI).
+- `[v]` Aba Rede e Reprodução: Modos DNS (Sistema, Cloudflare 1.1.1.1, Google 8.8.8.8, Quad9 9.9.9.9, Personalizado).
+- `[v]` Aba Rede e Reprodução: Testador de resolução DNS em tempo real com família de IP mascarada.
+- `[v]` Aba Rede e Reprodução: Aceleração de hardware (`auto-safe`, `d3d11va`, `nvdec`, `no`).
+- `[v]` Aba Rede e Reprodução: Buffer de rede ajustável (2 a 60s) e User-Agent customizado.
+- `[v]` Aba Segurança e Backup: Definição de PIN parental (+18) com hash PBKDF2/SHA-256.
+- `[v]` Aba Segurança e Backup: Exportar backup JSON e importar com preservação de segurança.
+
+## Segurança, Dados e Operações
+
+- `[v]` API local FastAPI para perfis, catálogo, favoritos, settings, PIN, backup, séries, EPG e catch-up.
+- `[v]` TLS estrito e limites de download herdados dos módulos Python.
+- `[v]` Cache de catálogo em disco com fallback inteligente para modo offline.
+- `[v]` Cache seguro de imagens de logos e capas em disco.
+- `[v]` Cofre seguro via Windows Credential Manager / DPAPI.
+- `[v]` Backup nunca contém senha em texto plano no backend.
+- `[v]` Favoritos persistidos com chave de URL ofuscada (`redact_url`).
+- `[v]` Verificador CLI permanece funcional e separado.
+- `[v]` 154 testes unitários de backend passando com 100% de sucesso.
+
+Uma tela só pode ser marcada como pronta quando todos os itens dela estiverem `[x]` ou houver `[!]` aceito explicitamente com plano técnico/documentação.

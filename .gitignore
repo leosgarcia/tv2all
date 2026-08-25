@@ -1,11 +1,77 @@
+# ==========================================
+# TV2All - Global Git Ignore
+# ==========================================
+
+# Ambientes Locais & Segredos
 .env
+.env.*
+!.env.example
+
+# Ambientes Virtuais Python
 .venv/
+venv/
+env/
+ENV/
+
+# Python Caches & Bytecode
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+*.coverage.*
+
+# Dados Locais & Caches de Execução (Legacy Qt & App)
 data/cache/
 data/iptv_host_state.json
 data/player_sources.json
-**/__pycache__/
-*.py[cod]
-runtime/
+data/backups/
+apps/legacy-qt/data/cache/
+apps/legacy-qt/data/player_sources.json
+apps/legacy-qt/data/iptv_host_state.json
+apps/legacy-qt/data/backups/
+checker/data/iptv_host_state.json
+checker/data/iptv_host_state.json.tmp
+checker/data/.iptv_checker.lock
+
+# Relatórios & Logs Gerados
+checker/reports/iptv_summary_*.csv
+checker/reports/iptv_attempts_*.log
+checker/reports/iptv_report_*.md
 reports/iptv_summary_*.csv
 reports/iptv_attempts_*.log
 reports/iptv_report_*.md
+*.log
+
+# Binários Nativos Pesados
+runtime/
+apps/legacy-qt/runtime/
+
+# Screenshots de Testes & Validações Manuais
+apps/desktop-next/manual-*.png
+*.png.tmp
+
+# Frontend & Node / Vite (desktop-next)
+node_modules/
+apps/desktop-next/node_modules/
+dist/
+apps/desktop-next/dist/
+dist-ssr/
+apps/desktop-next/dist-ssr/
+.vite/
+apps/desktop-next/.vite/
+*.tsbuildinfo
+
+# Rust & Tauri (desktop-next)
+target/
+apps/desktop-next/src-tauri/target/
+apps/desktop-next/src-tauri/gen/
+
+# IDEs & Editores de Código
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+.DS_Store
+Thumbs.db
