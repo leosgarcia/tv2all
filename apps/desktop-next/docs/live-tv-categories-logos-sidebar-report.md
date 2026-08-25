@@ -1,5 +1,7 @@
 # Relatório Técnico: Paridade da TV Ao Vivo (Categorias, Logos e Sidebar)
 
+> Documento histórico. Para o estado atual da interface e do player, consulte `design-system.md`, `architecture.md` e `parity-checklist.md`.
+
 Data de entrega: 2026-08-22  
 Módulo: `apps/desktop-next/` (TV2All Desktop Next)
 

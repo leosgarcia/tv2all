@@ -16,6 +16,25 @@ sys.path.insert(0, str(backend_dir))
 from tv2all_api import app, resolve_host_explicit, is_valid_ip, is_private_or_restricted, source_store
 
 
+@pytest.fixture(autouse=True)
+def isolated_source_store(tmp_path):
+    original_path = source_store.path
+    original_profiles = list(source_store.profiles)
+    original_favorites = set(source_store.favorites)
+    original_settings = dict(source_store.settings)
+
+    source_store.path = tmp_path / "player_sources.json"
+    source_store.profiles = []
+    source_store.favorites = set()
+    source_store.settings = {"parental_pin_hash": ""}
+    yield
+
+    source_store.path = original_path
+    source_store.profiles = original_profiles
+    source_store.favorites = original_favorites
+    source_store.settings = original_settings
+
+
 @pytest.fixture
 def client():
     return TestClient(app)

@@ -1,5 +1,7 @@
 # Validação Visual Manual: TV Ao Vivo (Categorias, Logos e Sidebar)
 
+> Documento histórico. Para o estado atual da interface e do player, consulte `design-system.md`, `architecture.md` e `parity-checklist.md`.
+
 Checklist objetivo de validação funcional e visual da interface da TV Ao Vivo no TV2All Desktop Next.
 
 ---

@@ -15,7 +15,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, SetWindowPos, ShowWindow, HMENU, HWND_TOP,
     SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN,
-    WS_CLIPSIBLINGS, WS_VISIBLE,
+    WS_CLIPSIBLINGS,
 };
 
 type MpvHandle = *mut c_void;
@@ -40,10 +40,14 @@ pub struct MpvEventEndFile {
     pub playlist_insert_num_entries: i32,
 }
 
+#[allow(dead_code)]
 pub const MPV_END_FILE_REASON_EOF: i32 = 0;
+#[allow(dead_code)]
 pub const MPV_END_FILE_REASON_STOP: i32 = 2;
+#[allow(dead_code)]
 pub const MPV_END_FILE_REASON_QUIT: i32 = 3;
 pub const MPV_END_FILE_REASON_ERROR: i32 = 4;
+#[allow(dead_code)]
 pub const MPV_END_FILE_REASON_REDIRECT: i32 = 5;
 #[repr(C)]
 pub struct MpvEvent {
@@ -53,15 +57,19 @@ pub struct MpvEvent {
     pub data: *mut c_void,
 }
 
+#[allow(dead_code)]
 pub const MPV_EVENT_NONE: i32 = 0;
 pub const MPV_EVENT_SHUTDOWN: i32 = 1;
+#[allow(dead_code)]
 pub const MPV_EVENT_LOG_MESSAGE: i32 = 2;
 pub const MPV_EVENT_START_FILE: i32 = 6;
 pub const MPV_EVENT_END_FILE: i32 = 7;
 pub const MPV_EVENT_FILE_LOADED: i32 = 8;
 pub const MPV_EVENT_VIDEO_RECONFIG: i32 = 17;
+#[allow(dead_code)]
 pub const MPV_EVENT_AUDIO_RECONFIG: i32 = 18;
 pub const MPV_EVENT_PLAYBACK_RESTART: i32 = 21;
+#[allow(dead_code)]
 pub const MPV_EVENT_PROPERTY_CHANGE: i32 = 22;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,6 +169,7 @@ pub struct MpvApi {
     set_option_string: MpvSetOptionString,
     command: MpvCommand,
     wait_event: MpvWaitEvent,
+    #[allow(dead_code)]
     event_name: MpvEventName,
     get_property_string: MpvGetPropertyString,
     free: MpvFree,
@@ -227,6 +236,7 @@ pub struct NativePlayer {
     volume: i32,
     last_rect: Option<(i32, i32, i32, i32)>,
     event_thread_running: Arc<AtomicBool>,
+    video_visible_allowed: Arc<AtomicBool>,
     event_thread_handle: Option<JoinHandle<()>>,
     play_start_time: Option<u128>,
     app_handle: Option<AppHandle>,
@@ -256,6 +266,7 @@ impl NativePlayer {
             volume: 86,
             last_rect: None,
             event_thread_running: Arc::new(AtomicBool::new(false)),
+            video_visible_allowed: Arc::new(AtomicBool::new(false)),
             event_thread_handle: None,
             play_start_time: None,
             app_handle: None,
@@ -271,10 +282,12 @@ impl NativePlayer {
         self.app_handle = Some(app);
     }
 
+    #[allow(dead_code)]
     pub fn player_id(&self) -> &str {
         &self.player_id
     }
 
+    #[allow(dead_code)]
     pub fn state(&self) -> PlayerState {
         self.state
     }
@@ -309,13 +322,13 @@ impl NativePlayer {
             let hinstance = GetModuleHandleW(PCWSTR::null()).unwrap_or(HMODULE(null_mut()));
             let parent_hwnd = HWND(parent_id as *mut c_void);
 
-            let (init_x, init_y, init_w, init_h) = self.last_rect.unwrap_or((0, 0, 1280, 720));
+            let (init_x, init_y, init_w, init_h) = self.last_rect.unwrap_or((0, 0, 1, 1));
 
             let hwnd_result = CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 PCWSTR(class_name.as_ptr()),
                 PCWSTR::null(),
-                WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+                WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
                 init_x,
                 init_y,
                 init_w,
@@ -338,9 +351,9 @@ impl NativePlayer {
                 init_y,
                 init_w,
                 init_h,
-                SWP_SHOWWINDOW | SWP_NOACTIVATE,
+                SWP_NOACTIVATE,
             );
-            let _ = ShowWindow(hwnd, SW_SHOW);
+            let _ = ShowWindow(hwnd, SW_HIDE);
             self.video_hwnd = Some(hwnd.0 as isize);
         }
 
@@ -433,6 +446,7 @@ impl NativePlayer {
         let app_handle = self.app_handle.clone();
         let player_id = self.player_id.clone();
         let video_hwnd_for_thread = self.video_hwnd;
+        let video_visible_allowed = self.video_visible_allowed.clone();
 
         self.event_thread_handle = Some(thread::spawn(move || {
             let handle = handle_usize as MpvHandle;
@@ -460,8 +474,10 @@ impl NativePlayer {
                 if event_id == MPV_EVENT_FILE_LOADED || event_id == MPV_EVENT_VIDEO_RECONFIG || event_id == MPV_EVENT_PLAYBACK_RESTART {
                     #[cfg(target_os = "windows")]
                     if let Some(child_hwnd) = video_hwnd_for_thread {
-                        unsafe {
-                            let _ = ShowWindow(HWND(child_hwnd as *mut c_void), SW_SHOW);
+                        if video_visible_allowed.load(Ordering::SeqCst) {
+                            unsafe {
+                                let _ = ShowWindow(HWND(child_hwnd as *mut c_void), SW_SHOW);
+                            }
                         }
                     }
 
@@ -553,8 +569,10 @@ impl NativePlayer {
 
                                 #[cfg(target_os = "windows")]
                                 if let Some(child_hwnd) = video_hwnd_for_thread {
-                                    unsafe {
-                                        let _ = ShowWindow(HWND(child_hwnd as *mut c_void), SW_SHOW);
+                                    if video_visible_allowed.load(Ordering::SeqCst) {
+                                        unsafe {
+                                            let _ = ShowWindow(HWND(child_hwnd as *mut c_void), SW_SHOW);
+                                        }
                                     }
                                 }
 
@@ -600,6 +618,7 @@ impl NativePlayer {
         self.current_url = Some(url.to_string());
         self.first_frame_confirmed = false;
         self.last_error = None;
+        self.video_visible_allowed.store(true, Ordering::SeqCst);
 
         let sanitized_id = channel_id.to_string();
         self.emit_event(
@@ -639,7 +658,9 @@ impl NativePlayer {
                     h,
                     SWP_SHOWWINDOW | SWP_NOACTIVATE,
                 );
-                let _ = ShowWindow(HWND(child_hwnd as *mut c_void), SW_SHOW);
+                if self.video_visible_allowed.load(Ordering::SeqCst) {
+                    let _ = ShowWindow(HWND(child_hwnd as *mut c_void), SW_SHOW);
+                }
             }
         }
 
@@ -678,7 +699,11 @@ impl NativePlayer {
                     phys_h,
                     SWP_SHOWWINDOW | SWP_NOACTIVATE,
                 );
-                let _ = ShowWindow(HWND(child_hwnd as *mut c_void), SW_SHOW);
+                if self.video_visible_allowed.load(Ordering::SeqCst) {
+                    let _ = ShowWindow(HWND(child_hwnd as *mut c_void), SW_SHOW);
+                } else {
+                    let _ = ShowWindow(HWND(child_hwnd as *mut c_void), SW_HIDE);
+                }
             }
         }
         Ok(())
@@ -726,6 +751,8 @@ impl NativePlayer {
     }
 
     pub fn stop(&mut self) -> Result<(), NativePlayerError> {
+        self.video_visible_allowed.store(false, Ordering::SeqCst);
+
         if self.handle.is_some() {
             let _ = self.command(&["stop"]);
         }

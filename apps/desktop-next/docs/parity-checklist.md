@@ -12,6 +12,8 @@ Status:
 
 Nota de auditoria em 2026-08-22: A cadeia da TV Ao Vivo foi validada de ponta a ponta com reprodução real de vídeo e áudio via hardware nativo (libmpv + D3D11 / HW+), catálogo ao vivo de 2.184 canais e 52 categorias, e sincronização de child window Win32 na stack Tauri.
 
+Nota de auditoria em 2026-08-25: O padrão de player foi unificado entre TV Ao Vivo, Filmes e Séries. Os três fluxos usam `useNativePlayerViewport`, atalhos coerentes, OSD auto-hide, fullscreen com inset temporário para controles e parada centralizada do player ao navegar entre seções. A reprodução real de Filmes/VOD foi validada manualmente no app principal.
+
 ## Núcleo de Reprodução
 
 - `[v]` libmpv nativo via Rust/Tauri, child window Win32 nativa sincronizada ao layout React com HWND_TOP e DPI scaling.
@@ -21,7 +23,10 @@ Nota de auditoria em 2026-08-22: A cadeia da TV Ao Vivo foi validada de ponta a 
 - `[v]` Ciclo de legendas (botão `SUB` e comando `player_cycle_subtitle`).
 - `[v]` Loop de eventos libmpv em thread dedicada (`MPV_EVENT_FILE_LOADED`, `MPV_EVENT_PLAYBACK_RESTART`, `MPV_EVENT_END_FILE`, `MPV_EVENT_VIDEO_RECONFIG`).
 - `[v]` Medição de zapping com tempo real de carregamento e confirmação de primeiro frame.
-- `[v]` Fullscreen com overlay auto-hide sincronizado.
+- `[v]` Fullscreen com OSD auto-hide sincronizado. Por limitação de z-order Win32/WebView, controles usam inset temporário do vídeo enquanto visíveis.
+- `[v]` `useNativePlayerViewport` centraliza posicionamento do HWND para TV Ao Vivo, Filmes e Séries.
+- `[v]` Navegação entre seções para o player nativo antes de desmontar a tela, impedindo overlay preto residual.
+- `[v]` `NativePlayer.video_visible_allowed` impede eventos atrasados do mpv de reexibir a child window após `stop`.
 - `[v]` Encerramento ordenado do player, child window e backend Python sem processos órfãos.
 
 ## TV Ao Vivo
@@ -34,11 +39,12 @@ Nota de auditoria em 2026-08-22: A cadeia da TV Ao Vivo foi validada de ponta a 
 - `[v]` EPG atual do canal via fallback Xtream sob demanda; lista carrega “Agora” para os canais sintonizados.
 - `[v]` Logos assíncronos com cache em disco, TLS estrito, deduplicação e fallback por iniciais/ícone.
 - `[v]` Sidebar primária recolhível com persistência em localStorage, tooltips nativos e a11y.
+- `[v]` Titlebar frameless com `startDragging()` explícito para mover a janela entre monitores.
 - `[~]` Bloqueio parental de canais/categorias adultos com validação de PIN no backend Python.
 - `[~]` Reautenticação sob demanda quando senha não foi salva. Modal implementado; cofre usa backend Python/Windows Credential Manager.
 - `[v]` Player embutido libmpv nativo: renderização com D3D11 e aceleração em hardware validada em execução real.
 - `[v]` Overlay de canal e barra OSD inferior com informações de canal, EPG e métricas de zapping.
-- `[v]` OSD translúcido sobre o vídeo com auto-hide, controles de mídia e feedback toast.
+- `[v]` OSD translúcido com auto-hide, controles de mídia e feedback toast; em fullscreen, o vídeo recua temporariamente para manter controles visíveis/clicáveis.
 
 ## Atalhos e Controle Remoto
 
@@ -53,6 +59,7 @@ Nota de auditoria em 2026-08-22: A cadeia da TV Ao Vivo foi validada de ponta a 
 - `[v]` `A`: alternar proporção (Auto, 16:9, 4:3, 2.35:1).
 - `[v]` `S`: parar reprodução.
 - `[v]` `F5`: favoritar/desfavoritar canal atual.
+- `[v]` Filmes e Séries preservam o mesmo conjunto principal de atalhos de player; `PageUp/PageDown` navegam para título/episódio anterior ou próximo quando aplicável.
 
 ## Filmes e Séries
 
@@ -64,8 +71,11 @@ Nota de auditoria em 2026-08-22: A cadeia da TV Ao Vivo foi validada de ponta a 
 - `[v]` Categorias de séries com contadores e filtro em tempo real.
 - `[v]` Hover visual com zoom suave, overlays e botão de Play.
 - `[v]` Modal de detalhes do filme com sinopse, ano, nota e reprodução direta via libmpv nativo.
-- `[v]` Modal de série (`SeriesDetailModal`) com temporadas em abas, contagem de episódios, thumbnails, sinopses e botão de reprodução individual por episódio.
+- `[v]` Modal de série no `VodPage` com temporadas em abas, contagem de episódios, thumbnails, sinopses e botão de reprodução individual por episódio.
 - `[v]` Player VOD nativo dedicado com controles de Play/Pause, Stop, Volume Slider com %, Proporção de tela, Áudio, Legendas e Fullscreen.
+- `[v]` Reprodução real de filme validada manualmente no app principal.
+- `[v]` Filme e Série não aparecem duplicados entre seções; cada rota monta `VodPage` com chave própria e estado isolado.
+- `[v]` Ao sair de Filme/Série para TV Ao Vivo ou outra seção, o player nativo é parado e o overlay não permanece sobre o catálogo.
 
 ## EPG e Catch-up
 
@@ -106,6 +116,6 @@ Nota de auditoria em 2026-08-22: A cadeia da TV Ao Vivo foi validada de ponta a 
 - `[v]` Backup nunca contém senha em texto plano no backend.
 - `[v]` Favoritos persistidos com chave de URL ofuscada (`redact_url`).
 - `[v]` Verificador CLI permanece funcional e separado.
-- `[v]` 154 testes unitários de backend passando com 100% de sucesso.
+- `[x]` 10 testes unitários específicos do backend `apps/desktop-next/backend/tests/test_dns_connectivity.py` cobrem DNS customizado, bloqueio de IP privado, resolução literal, settings e `playback-target`.
 
 Uma tela só pode ser marcada como pronta quando todos os itens dela estiverem `[x]` ou houver `[!]` aceito explicitamente com plano técnico/documentação.

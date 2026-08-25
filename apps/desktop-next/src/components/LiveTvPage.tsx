@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Channel, Category, SourceProfile, PlaybackTarget } from "../types";
 import { fetchProfiles, fetchCatalog, fetchFavorites, toggleFavorite, fetchShortEpg, getPlaybackTarget } from "../api";
 import { ChannelLogo } from "./ChannelLogo";
+import { useNativePlayerViewport } from "../hooks/useNativePlayerViewport";
 import {
   Play,
   Pause,
@@ -104,7 +105,6 @@ export function LiveTvPage() {
   const videoAnchorRef = useRef<HTMLDivElement>(null);
   const zappingTimerRef = useRef<any>(null);
   const osdTimerRef = useRef<any>(null);
-  const lastRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
 
   // 1. Escuta de eventos reais do libmpv via Tauri IPC
   useEffect(() => {
@@ -192,6 +192,11 @@ export function LiveTvPage() {
       }
     }
     init();
+
+    return () => {
+      invoke("player_stop").catch(() => {});
+      invoke("player_destroy").catch(() => {});
+    };
   }, []);
 
   // 4. Carrega catálogo da fonte
@@ -257,64 +262,13 @@ export function LiveTvPage() {
     });
   }, [channels, selectedCategory, searchQuery, favorites]);
 
-  // 7. Sincronização de Geometria do HWND Nativo (100% da tela em Fullscreen)
-  const updateVideoRect = () => {
-    let x = 0;
-    let y = 0;
-    let w = 0;
-    let h = 0;
-
-    if (isFullscreen) {
-      x = 0;
-      y = 0;
-      w = window.innerWidth;
-      h = window.innerHeight;
-    } else {
-      if (!videoAnchorRef.current) return;
-      const rect = videoAnchorRef.current.getBoundingClientRect();
-      x = Math.round(rect.left);
-      y = Math.round(rect.top);
-      w = Math.round(rect.width);
-      h = Math.round(rect.height);
-    }
-
-    if (w <= 0 || h <= 0) return;
-
-    if (
-      lastRectRef.current &&
-      lastRectRef.current.x === x &&
-      lastRectRef.current.y === y &&
-      lastRectRef.current.w === w &&
-      lastRectRef.current.h === h
-    ) {
-      return;
-    }
-
-    lastRectRef.current = { x, y, w, h };
-    invoke("player_set_video_rect", { x, y, width: w, height: h }).catch(console.error);
-  };
-
-  useEffect(() => {
-    lastRectRef.current = null;
-    updateVideoRect();
-
-    const currentAnchor = videoAnchorRef.current;
-    let observer: ResizeObserver | null = null;
-    if (currentAnchor) {
-      observer = new ResizeObserver(() => updateVideoRect());
-      observer.observe(currentAnchor);
-    }
-    window.addEventListener("resize", updateVideoRect);
-
-    // Polling ativo a cada 50ms para garantir transição suave entre janela e tela cheia
-    const interval = setInterval(updateVideoRect, 50);
-
-    return () => {
-      if (observer) observer.disconnect();
-      window.removeEventListener("resize", updateVideoRect);
-      clearInterval(interval);
-    };
-  }, [isFullscreen, osdVisible]);
+  useNativePlayerViewport({
+    active: Boolean(currentChannel),
+    anchorRef: videoAnchorRef,
+    fullscreen: isFullscreen,
+    fullscreenInsets: isFullscreen && osdVisible ? { bottom: 128 } : undefined,
+    extraDeps: [osdVisible],
+  });
 
   // 8. Reprodução de canal
   async function playChannel(ch: Channel) {
@@ -501,6 +455,26 @@ export function LiveTvPage() {
     if (osdTimerRef.current) clearTimeout(osdTimerRef.current);
     osdTimerRef.current = setTimeout(() => setOsdVisible(false), 4000);
   }
+
+  useEffect(() => {
+    if (!isFullscreen || !currentChannel) return;
+
+    let lastCursor: { x: number; y: number } | null = null;
+    const interval = window.setInterval(async () => {
+      try {
+        const pos = await invoke<{ x: number; y: number }>("cursor_position");
+        if (lastCursor && (pos.x !== lastCursor.x || pos.y !== lastCursor.y)) {
+          triggerOsd();
+        }
+        lastCursor = pos;
+      } catch {
+        // O fallback de mousemove do React continua ativo se o comando nativo falhar.
+      }
+    }, 250);
+
+    triggerOsd();
+    return () => window.clearInterval(interval);
+  }, [isFullscreen, currentChannel]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -1061,7 +1035,7 @@ export function LiveTvPage() {
                 {/* Seção Conectividade e DNS */}
                 <div className="pt-2 mt-2 border-t border-[#273343] space-y-1">
                   <div className="text-[#38bdf8] font-bold font-sans text-[11px] pb-1">
-                    🌐 Conectividade & DNS
+                    Conectividade & DNS
                   </div>
                   <div>
                     <span className="text-[#8798ae]">Modo DNS:</span>{" "}

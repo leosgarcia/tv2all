@@ -1,11 +1,15 @@
+#![allow(linker_messages)]
+
 mod native_player;
 
-use native_player::{NativePlaybackStatus, NativePlayer, NativePlayerError, PlayerMetrics};
+use native_player::{NativePlaybackStatus, NativePlayer, NativePlayerError};
 use serde::Serialize;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Manager;
+use windows::Win32::Foundation::POINT;
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,6 +24,13 @@ struct ZappingMeasurement {
 struct BackendStatus {
     running: bool,
     pid: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CursorPosition {
+    x: i32,
+    y: i32,
 }
 
 struct AppState {
@@ -276,6 +287,15 @@ fn player_get_diagnostics(state: tauri::State<'_, AppState>) -> Result<native_pl
     Ok(player.get_diagnostics())
 }
 
+#[tauri::command]
+fn cursor_position() -> Result<CursorPosition, String> {
+    let mut point = POINT { x: 0, y: 0 };
+    unsafe {
+        GetCursorPos(&mut point).map_err(|err| err.to_string())?;
+    }
+    Ok(CursorPosition { x: point.x, y: point.y })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -320,7 +340,8 @@ pub fn run() {
             player_status,
             player_get_diagnostics,
             backend_status,
-            get_channel_logo
+            get_channel_logo,
+            cursor_position
         ])
         .run(tauri::generate_context!())
         .expect("error while running TV2All Desktop Next");

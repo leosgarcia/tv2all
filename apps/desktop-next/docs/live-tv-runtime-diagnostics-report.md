@@ -1,5 +1,7 @@
 # Relatório Técnico: Diagnóstico em Tempo Real da TV Ao Vivo e Logos
 
+> Documento histórico. Para o estado atual do player, fullscreen, OSD e ciclo de vida entre seções, consulte `architecture.md`, `MIGRATION.md` e `parity-checklist.md`.
+
 Data de entrega: 2026-08-22  
 Módulo: `apps/desktop-next/` (TV2All Desktop Next)
 

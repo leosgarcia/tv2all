@@ -8,9 +8,12 @@ import {
   Play,
   Pause,
   Square,
+  SkipBack,
+  SkipForward,
   Volume2,
   VolumeX,
   Maximize,
+  Minimize2,
   Star,
   ChevronRight,
   Tv,
@@ -36,6 +39,7 @@ import {
   SeriesDetailData,
   SeriesEpisode,
 } from "../types";
+import { useNativePlayerViewport } from "../hooks/useNativePlayerViewport";
 
 interface VodPageProps {
   type: "movies" | "series";
@@ -72,6 +76,7 @@ export function VodPage({ type: initialType }: VodPageProps) {
     title: string;
     url: string;
     type: "movie" | "episode";
+    itemId: string;
     episodeInfo?: string;
   } | null>(null);
   const [playerState, setPlayerState] = useState<string>("idle");
@@ -81,16 +86,21 @@ export function VodPage({ type: initialType }: VodPageProps) {
   const [audioTrack, setAudioTrack] = useState<string>("Áudio");
   const [subtitleTrack, setSubtitleTrack] = useState<string>("SUB");
   const [osdFeedback, setOsdFeedback] = useState<string | null>(null);
+  const [osdVisible, setOsdVisible] = useState<boolean>(true);
+  const [visibleCount, setVisibleCount] = useState<number>(60);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   const videoAnchorRef = useRef<HTMLDivElement>(null);
   const feedbackTimerRef = useRef<any>(null);
-  const lastRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const osdTimerRef = useRef<any>(null);
+  const fixedType = initialType;
 
-  // Sincroniza activeTab se a prop mudar
+  // Sincroniza estado quando a rota muda, mas mantém a tela travada no tipo pedido
   useEffect(() => {
     setActiveTab(initialType);
     setSelectedCategory("all");
     setSearchQuery("");
+    setVisibleCount(60);
   }, [initialType]);
 
   // Carrega lista de perfis
@@ -191,6 +201,18 @@ export function VodPage({ type: initialType }: VodPageProps) {
     });
   }, [currentItems, searchQuery, selectedCategory]);
 
+  useEffect(() => {
+    setVisibleCount(60);
+  }, [activeTab, selectedCategory, searchQuery]);
+
+  const visibleItems = useMemo(() => filteredItems.slice(0, visibleCount), [filteredItems, visibleCount]);
+
+  function waitForPlayerLayout() {
+    return new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+  }
+
   // Abre detalhes da série
   async function handleOpenSeries(item: VodItem) {
     setSelectedSeries(item);
@@ -215,83 +237,84 @@ export function VodPage({ type: initialType }: VodPageProps) {
   // Reproduz Filme
   async function handlePlayMovie(item: VodItem) {
     if (!item.direct_source) return;
+    const title = item.name || item.title || "Filme";
+    const itemId = String(item.stream_id || item.id || title);
     try {
-      showFeedback(`Iniciando ${item.name || item.title || "Filme"}...`);
-      const target = await getPlaybackTarget(item.direct_source);
-      await invoke("player_load", { url: target.playbackUrl });
-      await invoke("player_play");
       setPlayingVod({
-        title: item.name || item.title || "Filme",
+        title,
+        url: "",
+        type: "movie",
+        itemId,
+      });
+      setPlayerState("loading");
+      setSelectedMovie(null);
+      showFeedback(`Iniciando ${title}...`);
+      await waitForPlayerLayout();
+
+      const target = await getPlaybackTarget(item.direct_source);
+      await invoke("player_play", {
+        channelId: itemId,
+        url: target.playbackUrl,
+        httpHost: target.customDnsApplied ? target.logicalHost : undefined,
+      });
+      setPlayingVod({
+        title,
         url: target.playbackUrl,
         type: "movie",
+        itemId,
       });
       setPlayerState("playing");
-      setSelectedMovie(null);
     } catch (err) {
+      setPlayerState("error");
       console.error("Falha ao reproduzir filme:", err);
+      showFeedback("Falha ao reproduzir filme");
     }
   }
 
   // Reproduz Episódio da Série
   async function handlePlayEpisode(ep: SeriesEpisode, seriesName: string) {
     if (!ep.direct_source) return;
+    const epTitle = ep.title || ep.name || `Episódio ${ep.episode_num}`;
+    const itemId = String(ep.id || ep.episode_num || epTitle);
     try {
-      const epTitle = ep.title || ep.name || `Episódio ${ep.episode_num}`;
+      setPlayingVod({
+        title: seriesName,
+        url: "",
+        type: "episode",
+        itemId,
+        episodeInfo: `Temporada ${ep.season_num || selectedSeason} • Ep. ${ep.episode_num}: ${epTitle}`,
+      });
+      setPlayerState("loading");
+      setSelectedSeries(null);
       showFeedback(`Iniciando S${ep.season_num || selectedSeason}E${ep.episode_num}: ${epTitle}...`);
+      await waitForPlayerLayout();
+
       const target = await getPlaybackTarget(ep.direct_source);
-      await invoke("player_load", { url: target.playbackUrl });
-      await invoke("player_play");
+      await invoke("player_play", {
+        channelId: itemId,
+        url: target.playbackUrl,
+        httpHost: target.customDnsApplied ? target.logicalHost : undefined,
+      });
       setPlayingVod({
         title: seriesName,
         url: target.playbackUrl,
         type: "episode",
+        itemId,
         episodeInfo: `Temporada ${ep.season_num || selectedSeason} • Ep. ${ep.episode_num}: ${epTitle}`,
       });
       setPlayerState("playing");
-      setSelectedSeries(null);
     } catch (err) {
+      setPlayerState("error");
       console.error("Falha ao reproduzir episódio:", err);
+      showFeedback("Falha ao reproduzir episódio");
     }
   }
-
-  // Sincroniza geometria do HWND com o vídeo nativo quando em reprodução VOD
-  useEffect(() => {
-    if (!playingVod) return;
-
-    function updateVideoRect() {
-      if (!videoAnchorRef.current) return;
-      const rect = videoAnchorRef.current.getBoundingClientRect();
-      const scale = window.devicePixelRatio || 1;
-      const x = Math.round(rect.x * scale);
-      const y = Math.round(rect.y * scale);
-      const width = Math.round(rect.width * scale);
-      const height = Math.round(rect.height * scale);
-
-      if (
-        !lastRectRef.current ||
-        lastRectRef.current.x !== x ||
-        lastRectRef.current.y !== y ||
-        lastRectRef.current.w !== width ||
-        lastRectRef.current.h !== height
-      ) {
-        lastRectRef.current = { x, y, w: width, h: height };
-        invoke("player_set_geometry", { x, y, width, height }).catch(() => {});
-      }
-    }
-
-    updateVideoRect();
-    const interval = setInterval(updateVideoRect, 100);
-    window.addEventListener("resize", updateVideoRect);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener("resize", updateVideoRect);
-    };
-  }, [playingVod]);
 
   function showFeedback(msg: string) {
     setOsdFeedback(msg);
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
     feedbackTimerRef.current = setTimeout(() => setOsdFeedback(null), 2500);
+    triggerOsd();
   }
 
   function handleTogglePause() {
@@ -317,7 +340,10 @@ export function VodPage({ type: initialType }: VodPageProps) {
   function handleVolumeChange(val: number) {
     const clamped = Math.max(0, Math.min(100, val));
     setVolume(clamped);
-    if (isMuted && clamped > 0) setIsMuted(false);
+    if (isMuted && clamped > 0) {
+      setIsMuted(false);
+      invoke("player_set_mute", { muted: false }).catch(console.error);
+    }
     invoke("player_set_volume", { volume: clamped }).catch(console.error);
     showFeedback(`Volume: ${clamped}%`);
   }
@@ -352,19 +378,167 @@ export function VodPage({ type: initialType }: VodPageProps) {
     }
   }
 
-  async function handleToggleFullscreen() {
-    const win = getCurrentWindow();
-    const isFull = await win.isFullscreen();
-    await win.setFullscreen(!isFull);
+  function handleNextVodItem() {
+    if (!playingVod) return;
+
+    if (playingVod.type === "movie") {
+      const index = filteredItems.findIndex((item) => String(item.stream_id || item.id || item.name || item.title || "") === playingVod.itemId);
+      if (index < 0 || filteredItems.length === 0) return;
+      void handlePlayMovie(filteredItems[(index + 1) % filteredItems.length]);
+      return;
+    }
+
+    const episodes = Object.values(seriesDetail?.seasons || {}).flat();
+    const index = episodes.findIndex((ep) => String(ep.id || ep.episode_num || ep.title || ep.name || "") === playingVod.itemId);
+    if (index < 0 || episodes.length === 0) return;
+    void handlePlayEpisode(episodes[(index + 1) % episodes.length], playingVod.title);
   }
 
+  function handlePrevVodItem() {
+    if (!playingVod) return;
+
+    if (playingVod.type === "movie") {
+      const index = filteredItems.findIndex((item) => String(item.stream_id || item.id || item.name || item.title || "") === playingVod.itemId);
+      if (index < 0 || filteredItems.length === 0) return;
+      void handlePlayMovie(filteredItems[(index - 1 + filteredItems.length) % filteredItems.length]);
+      return;
+    }
+
+    const episodes = Object.values(seriesDetail?.seasons || {}).flat();
+    const index = episodes.findIndex((ep) => String(ep.id || ep.episode_num || ep.title || ep.name || "") === playingVod.itemId);
+    if (index < 0 || episodes.length === 0) return;
+    void handlePlayEpisode(episodes[(index - 1 + episodes.length) % episodes.length], playingVod.title);
+  }
+
+  async function enterFullscreen() {
+    try {
+      const win = getCurrentWindow();
+      await win.setFullscreen(true);
+      setIsFullscreen(true);
+      showFeedback("Tela Cheia (Pressione ESC ou clique em Sair)");
+      triggerOsd();
+    } catch (err) {
+      console.error("Erro ao entrar em tela cheia:", err);
+    }
+  }
+
+  async function exitFullscreen() {
+    try {
+      const win = getCurrentWindow();
+      await win.setFullscreen(false);
+      setIsFullscreen(false);
+      showFeedback("Modo Janela");
+      triggerOsd();
+    } catch (err) {
+      console.error("Erro ao sair de tela cheia:", err);
+    }
+  }
+
+  async function handleToggleFullscreen() {
+    if (isFullscreen) {
+      await exitFullscreen();
+    } else {
+      await enterFullscreen();
+    }
+  }
+
+  function triggerOsd() {
+    setOsdVisible(true);
+    if (osdTimerRef.current) clearTimeout(osdTimerRef.current);
+    osdTimerRef.current = setTimeout(() => setOsdVisible(false), 4000);
+  }
+
+  useEffect(() => {
+    if (!isFullscreen || !playingVod) return;
+
+    let lastCursor: { x: number; y: number } | null = null;
+    const interval = window.setInterval(async () => {
+      try {
+        const pos = await invoke<{ x: number; y: number }>("cursor_position");
+        if (lastCursor && (pos.x !== lastCursor.x || pos.y !== lastCursor.y)) {
+          triggerOsd();
+        }
+        lastCursor = pos;
+      } catch {
+        // O fallback de mousemove do React continua ativo se o comando nativo falhar.
+      }
+    }, 250);
+
+    triggerOsd();
+    return () => window.clearInterval(interval);
+  }, [isFullscreen, playingVod]);
+
+  useEffect(() => {
+    return () => {
+      invoke("player_stop").catch(() => {});
+      getCurrentWindow().setFullscreen(false).catch(() => {});
+    };
+  }, []);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement) return;
+
+      if (!playingVod) return;
+
+      if (e.key === "Escape") {
+        if (isFullscreen) {
+          e.preventDefault();
+          void exitFullscreen();
+        }
+        return;
+      }
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        handleTogglePause();
+      } else if (e.key === "m" || e.key === "M") {
+        handleToggleMute();
+      } else if (e.key === "s" || e.key === "S") {
+        handleStop();
+      } else if (e.key === "a" || e.key === "A") {
+        void handleCycleAspectRatio();
+      } else if (e.key === "+" || e.key === "=") {
+        handleVolumeChange(volume + 5);
+      } else if (e.key === "-" || e.key === "_") {
+        handleVolumeChange(volume - 5);
+      } else if (e.key === "PageDown" || e.key === "ArrowDown") {
+        e.preventDefault();
+        handleNextVodItem();
+      } else if (e.key === "PageUp" || e.key === "ArrowUp") {
+        e.preventDefault();
+        handlePrevVodItem();
+      } else if (e.key === "F11" || e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        void handleToggleFullscreen();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [playingVod, playerState, isMuted, volume, isFullscreen]);
+
+  useNativePlayerViewport({
+    active: Boolean(playingVod),
+    anchorRef: videoAnchorRef,
+    fullscreen: isFullscreen,
+    fullscreenInsets: isFullscreen && osdVisible ? { bottom: 128 } : undefined,
+    extraDeps: [osdVisible],
+  });
+
   return (
-    <div className="flex-1 flex flex-col bg-[#0b101d] text-[#ebf4ff] overflow-hidden select-none">
+    <div
+      className={`flex-1 flex flex-col bg-[#0b101d] text-[#ebf4ff] overflow-hidden select-none ${
+        isFullscreen ? "fixed inset-0 z-50 w-screen h-screen" : ""
+      }`}
+      onMouseMove={playingVod ? triggerOsd : undefined}
+    >
       {/* SE O PLAYER VOD ESTIVER ATIVO: RENDERIZA INTERFACE DE REPRODUÇÃO DEDICADA */}
       {playingVod ? (
         <div className="flex-1 flex flex-col bg-black relative overflow-hidden">
           {/* Top Bar do Player VOD */}
-          <div className="bg-[#080d18] border-b border-[#273343] p-3 px-5 flex items-center justify-between z-20">
+          {!isFullscreen && (
+            <div className="bg-[#080d18] border-b border-[#273343] p-3 px-5 flex items-center justify-between z-20">
             <div className="flex items-center gap-3">
               <button
                 onClick={handleStop}
@@ -386,14 +560,17 @@ export function VodPage({ type: initialType }: VodPageProps) {
                 VOD HD
               </span>
             </div>
-          </div>
+            </div>
+          )}
 
           {/* Âncora de Vídeo Nativa para o HWND */}
           <div
             ref={videoAnchorRef}
             id="native-vod-anchor"
-            onDoubleClick={handleToggleFullscreen}
-            className="flex-1 w-full relative bg-black min-h-[300px] cursor-pointer overflow-hidden"
+            onDoubleClick={isFullscreen ? exitFullscreen : enterFullscreen}
+            className={`flex-1 w-full relative bg-black cursor-pointer overflow-hidden ${
+              isFullscreen ? "min-h-0" : "min-h-[300px]"
+            }`}
           >
             {/* Feedback Toast */}
             {osdFeedback && (
@@ -402,11 +579,63 @@ export function VodPage({ type: initialType }: VodPageProps) {
                 <span>{osdFeedback}</span>
               </div>
             )}
+
+            {isFullscreen && osdVisible && (
+              <div className="absolute top-6 right-6 z-40 flex items-center gap-2 animate-fade-in pointer-events-auto">
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    exitFullscreen();
+                  }}
+                  className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#080d18]/95 hover:bg-[#0ea5e9] border border-[#273343] hover:border-[#38bdf8] text-[#cbd5e1] hover:text-white text-xs font-bold shadow-2xl backdrop-blur-xl transition-all cursor-pointer"
+                  title="Sair de Tela Cheia (ESC / F / F11)"
+                >
+                  <Minimize2 className="w-4 h-4 text-[#0ea5e9]" />
+                  <span>Sair de Tela Cheia</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Barra de Controles Inferior do VOD */}
-          <div className="bg-[#080d18] border-t border-[#273343] p-3 px-5 flex items-center justify-between gap-4 z-20 flex-shrink-0">
+          {(!isFullscreen || osdVisible) && (
+            <div
+              className={
+                isFullscreen
+                  ? "absolute bottom-8 left-1/2 -translate-x-1/2 z-40 max-w-4xl w-[92%] bg-[#080d18]/95 backdrop-blur-xl border border-[#273343] p-3 px-6 rounded-3xl select-none flex items-center justify-between gap-6 shadow-2xl animate-fade-in transition-all pointer-events-auto"
+                  : "bg-[#080d18] border-t border-[#273343] p-3 px-5 flex items-center justify-between gap-4 z-20 flex-shrink-0"
+              }
+            >
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                    playerState === "playing"
+                      ? "bg-[#0ea5e9] text-white"
+                      : playerState === "paused"
+                      ? "bg-[#f59e0b] text-black"
+                      : "bg-[#273343] text-[#8798ae]"
+                  }`}
+                >
+                  {playerState === "playing" ? "VOD HD" : playerState === "paused" ? "PAUSADO" : "CONECTANDO..."}
+                </span>
+                <span className="text-[11px] text-[#8798ae] font-mono">Tela: {aspectRatio}</span>
+              </div>
+              <h2 className="text-sm font-bold text-white truncate">{playingVod.title}</h2>
+              {playingVod.episodeInfo && (
+                <p className="text-xs text-[#38bdf8] font-medium truncate">{playingVod.episodeInfo}</p>
+              )}
+            </div>
+
             <div className="flex items-center gap-2">
+              <button
+                onClick={handlePrevVodItem}
+                className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors"
+                title="Anterior (PageUp / Seta Cima)"
+              >
+                <SkipBack className="w-4 h-4" />
+              </button>
+
               <button
                 onClick={handleTogglePause}
                 className="p-2.5 rounded-xl bg-[#0ea5e9]/20 hover:bg-[#0ea5e9]/35 border border-[#0ea5e9]/40 text-[#38bdf8] transition-all"
@@ -425,6 +654,14 @@ export function VodPage({ type: initialType }: VodPageProps) {
                 title="Parar Reprodução"
               >
                 <Square className="w-4 h-4 fill-[#ef4444]" />
+              </button>
+
+              <button
+                onClick={handleNextVodItem}
+                className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors"
+                title="Próximo (PageDown / Seta Baixo)"
+              >
+                <SkipForward className="w-4 h-4" />
               </button>
             </div>
 
@@ -495,7 +732,8 @@ export function VodPage({ type: initialType }: VodPageProps) {
                 <Maximize className="w-4 h-4" />
               </button>
             </div>
-          </div>
+            </div>
+          )}
         </div>
       ) : (
         /* VISUALIZAÇÃO PRINCIPAL DO CATÁLOGO VOD */
@@ -503,41 +741,45 @@ export function VodPage({ type: initialType }: VodPageProps) {
           {/* Header Superior: Abas Filmes / Séries + Busca */}
           <div className="bg-[#080d18] border-b border-[#273343] p-4 px-6 flex items-center justify-between flex-wrap gap-4 flex-shrink-0">
             <div className="flex items-center gap-3">
-              <button
-                onClick={() => {
-                  setActiveTab("movies");
-                  setSelectedCategory("all");
-                }}
+              {fixedType === "movies" && (
+                <button
+                  onClick={() => {
+                    setActiveTab("movies");
+                    setSelectedCategory("all");
+                  }}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all ${
                   activeTab === "movies"
                     ? "bg-[#0ea5e9] text-white shadow-lg shadow-[#0ea5e9]/25"
                     : "bg-[#111827] text-[#8798ae] hover:text-white border border-[#273343]"
                 }`}
-              >
-                <Film className="w-4 h-4" />
-                <span>Filmes (VOD)</span>
-                <span className="text-[11px] px-1.5 py-0.2 bg-black/30 rounded-md font-mono">
-                  {movies.length}
-                </span>
-              </button>
+                >
+                  <Film className="w-4 h-4" />
+                  <span>Filmes (VOD)</span>
+                  <span className="text-[11px] px-1.5 py-0.2 bg-black/30 rounded-md font-mono">
+                    {movies.length}
+                  </span>
+                </button>
+              )}
 
-              <button
-                onClick={() => {
-                  setActiveTab("series");
-                  setSelectedCategory("all");
-                }}
+              {fixedType === "series" && (
+                <button
+                  onClick={() => {
+                    setActiveTab("series");
+                    setSelectedCategory("all");
+                  }}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all ${
                   activeTab === "series"
                     ? "bg-[#0ea5e9] text-white shadow-lg shadow-[#0ea5e9]/25"
                     : "bg-[#111827] text-[#8798ae] hover:text-white border border-[#273343]"
                 }`}
-              >
-                <Clapperboard className="w-4 h-4" />
-                <span>Séries & Temporadas</span>
-                <span className="text-[11px] px-1.5 py-0.2 bg-black/30 rounded-md font-mono">
-                  {series.length}
-                </span>
-              </button>
+                >
+                  <Clapperboard className="w-4 h-4" />
+                  <span>Séries & Temporadas</span>
+                  <span className="text-[11px] px-1.5 py-0.2 bg-black/30 rounded-md font-mono">
+                    {series.length}
+                  </span>
+                </button>
+              )}
             </div>
 
             {/* Campo de Busca */}
@@ -617,8 +859,9 @@ export function VodPage({ type: initialType }: VodPageProps) {
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
-                  {filteredItems.map((item, idx) => {
+                <div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
+                    {visibleItems.map((item, idx) => {
                     const poster = item.poster_url || item.poster;
                     const ratingNum = typeof item.rating === "number" ? item.rating : parseFloat(item.rating || "0");
 
@@ -696,7 +939,20 @@ export function VodPage({ type: initialType }: VodPageProps) {
                         </div>
                       </div>
                     );
-                  })}
+                    })}
+                  </div>
+
+                  {visibleCount < filteredItems.length ? (
+                    <div className="mt-6 flex justify-center">
+                      <button
+                        className="rounded-xl border border-[#273343] bg-[#111827] px-4 py-2 text-sm font-semibold text-[#cbd5e1] hover:border-[#0ea5e9] hover:text-white transition-colors"
+                        onClick={() => setVisibleCount((count) => Math.min(count + 60, filteredItems.length))}
+                        type="button"
+                      >
+                        Carregar mais {Math.min(60, filteredItems.length - visibleCount)}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               )}
             </div>

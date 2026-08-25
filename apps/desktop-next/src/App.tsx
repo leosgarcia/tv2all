@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Titlebar } from "./components/Titlebar";
 import { Sidebar } from "./components/Sidebar";
@@ -11,6 +12,7 @@ import { SettingsPage } from "./components/SettingsPage";
 export default function App() {
   const [currentTab, setCurrentTab] = useState("live");
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isSwitchingTab, setIsSwitchingTab] = useState(false);
 
   useEffect(() => {
     const win = getCurrentWindow();
@@ -25,6 +27,31 @@ export default function App() {
     };
   }, []);
 
+  async function stopNativePlayback() {
+    try {
+      const win = getCurrentWindow();
+      if (await win.isFullscreen()) {
+        await win.setFullscreen(false);
+      }
+    } catch {
+      // A troca de tela não deve ficar presa por falha de estado da janela.
+    }
+
+    try {
+      await invoke("player_stop");
+    } catch {
+      // O player pode ainda não ter sido inicializado.
+    }
+  }
+
+  async function handleSelectTab(tab: string) {
+    if (tab === currentTab || isSwitchingTab) return;
+    setIsSwitchingTab(true);
+    await stopNativePlayback();
+    setCurrentTab(tab);
+    setIsSwitchingTab(false);
+  }
+
   return (
     <div className="flex flex-col h-screen w-screen bg-[#0f172a] text-[#ebf4ff] overflow-hidden select-none">
       {/* Titlebar frameless (esconde em fullscreen) */}
@@ -32,12 +59,12 @@ export default function App() {
 
       {/* Main layout: Sidebar + Conteúdo */}
       <div className="flex flex-1 overflow-hidden">
-        {!isFullscreen && <Sidebar currentTab={currentTab} onSelectTab={setCurrentTab} />}
+        {!isFullscreen && <Sidebar currentTab={currentTab} onSelectTab={handleSelectTab} />}
 
         <main className="flex-1 flex flex-col overflow-hidden relative">
           {currentTab === "live" && <LiveTvPage />}
-          {currentTab === "movies" && <VodPage type="movies" />}
-          {currentTab === "series" && <VodPage type="series" />}
+          {currentTab === "movies" && <VodPage key="movies" type="movies" />}
+          {currentTab === "series" && <VodPage key="series" type="series" />}
           {currentTab === "epg" && <EpgPage />}
           {currentTab === "multiview" && <MultiviewPage />}
           {currentTab === "settings" && <SettingsPage />}

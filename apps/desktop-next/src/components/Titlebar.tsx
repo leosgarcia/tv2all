@@ -5,9 +5,21 @@ import { Minus, Square, X, Tv } from "lucide-react";
 export function Titlebar() {
   const appWindow = getCurrentWindow();
 
+  function handleTitlebarMouseDown(e: React.MouseEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    appWindow.startDragging().catch(console.error);
+  }
+
+  function handleTitlebarDoubleClick(e: React.MouseEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    appWindow.toggleMaximize().catch(console.error);
+  }
+
   return (
     <div
       data-tauri-drag-region
+      onMouseDown={handleTitlebarMouseDown}
+      onDoubleClick={handleTitlebarDoubleClick}
       className="h-10 bg-[#080d18] border-b border-[#273343] flex items-center justify-between px-3 select-none z-50 text-[#8798ae]"
     >
       <div className="flex items-center gap-2 pointer-events-none">
@@ -18,7 +30,12 @@ export function Titlebar() {
 
       <div className="flex items-center gap-1" data-tauri-drag-region="false">
         <button
-          onClick={() => appWindow.minimize().catch(console.error)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            appWindow.minimize().catch(console.error);
+          }}
           className="w-7 h-7 flex items-center justify-center rounded hover:bg-[#1f293d] hover:text-[#ebf4ff] transition-colors"
           title="Minimizar"
           aria-label="Minimizar janela"
@@ -26,7 +43,12 @@ export function Titlebar() {
           <Minus className="w-3.5 h-3.5" />
         </button>
         <button
-          onClick={() => appWindow.toggleMaximize().catch(console.error)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            appWindow.toggleMaximize().catch(console.error);
+          }}
           className="w-7 h-7 flex items-center justify-center rounded hover:bg-[#1f293d] hover:text-[#ebf4ff] transition-colors"
           title="Maximizar"
           aria-label="Maximizar ou restaurar janela"
@@ -34,7 +56,12 @@ export function Titlebar() {
           <Square className="w-3 h-3" />
         </button>
         <button
-          onClick={() => appWindow.close().catch(console.error)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            appWindow.close().catch(console.error);
+          }}
           className="w-7 h-7 flex items-center justify-center rounded hover:bg-[#ef4444] hover:text-white transition-colors"
           title="Fechar"
           aria-label="Fechar aplicação"

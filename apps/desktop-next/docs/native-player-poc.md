@@ -1,5 +1,7 @@
 # POC e Integração do Player Nativo (Tauri + libmpv)
 
+> Documento histórico. Para o estado atual do player, fullscreen, OSD e ciclo de vida entre seções, consulte `architecture.md`, `MIGRATION.md` e `parity-checklist.md`.
+
 ## Status: Validado e Integrado
 
 A integração do motor `libmpv` nativo dentro da janela do Tauri no Windows 10/11 foi concluída e validada:

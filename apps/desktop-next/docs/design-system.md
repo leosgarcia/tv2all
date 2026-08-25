@@ -42,8 +42,21 @@
 - Cards: apenas para itens repetidos, modais e ferramentas enquadradas.
 - `AppShell`: sidebar fixa à esquerda + titlebar frameless + conteúdo.
 - `PosterTile`: capa com hover scale, overlay inferior e metadados.
-- `PlayerOverlay`: controles sobre vídeo com fundo preto translúcido e auto-hide.
+- `PlayerOverlay`: controles de mídia com fundo preto translúcido e auto-hide.
 - `SectionRail`: faixa horizontal rolável por categoria, sem inventar histórico inexistente.
+
+## Padrão de Player
+
+TV Ao Vivo, Filmes e Séries devem usar o mesmo padrão visual e operacional:
+
+- OSD aparece ao entrar em fullscreen e recolhe após aproximadamente 4 segundos.
+- Qualquer movimento de mouse ou atalho de player reexibe o OSD pelo mesmo período.
+- Controles principais são consistentes: play/pause, stop, anterior/próximo quando aplicável, mute, volume, proporção, áudio, legendas e fullscreen.
+- Atalhos seguem o mesmo mapa do produto: espaço, `M`, `S`, `A`, `+`, `-`, `F`, `F11`, `ESC`, `PageUp` e `PageDown`.
+
+No Windows, o vídeo é uma child window nativa do libmpv. Ela não pertence à árvore HTML da WebView e pode ficar acima dos controles React. Por isso, em fullscreen, o padrão aprovado é aplicar um recuo temporário no retângulo do vídeo enquanto o OSD está visível. Quando o OSD recolhe, o vídeo volta a preencher 100% da tela.
+
+Não criar telas com comportamento de player próprio se elas puderem reutilizar esse padrão. A aplicação deve parecer um único produto, não players diferentes por seção.
 
 ## Motion
 

@@ -9,6 +9,15 @@ e este projeto adere ao versionamento semântico conceitual para suas entregas e
 
 ## [Unreleased]
 
+### Padronização do Player no desktop-next
+- **Fluxo único de player para TV Ao Vivo, Filmes e Séries**: `useNativePlayerViewport` centraliza a geometria da child window nativa do libmpv, incluindo resize, DPI scaling, fullscreen e polling de estabilidade.
+- **OSD consistente em fullscreen**: controles aparecem por alguns segundos ao entrar em tela cheia ou interagir; por limitação de z-order Win32/WebView, o vídeo recua temporariamente enquanto o OSD está visível e volta a ocupar 100% da tela quando recolhe.
+- **Ciclo de vida seguro entre seções**: troca de aba executa `player_stop` antes de desmontar a tela, e o Rust bloqueia eventos atrasados do mpv de reexibirem a janela nativa depois do stop.
+- **VOD/Séries estabilizados**: reprodução de filme validada no app principal; Filmes e Séries usam estado isolado por rota e não deixam overlay preto ao alternar entre seções.
+- **Janela frameless movível entre monitores**: titlebar customizada passou a usar `startDragging()` explícito.
+- **Auditoria documental do desktop-next**: documentação viva separada de relatórios históricos, caminhos corrigidos para `apps/desktop-next`, endpoints revisados contra o código e checklist ajustado para a suíte atual do backend.
+- **Disclaimer legal ampliado**: aba Disclaimer e documento `LEGAL_DISCLAIMER.md` atualizados com Termo de Responsabilidade e Uso.
+
 ### 🎬 Validação Real e Observabilidade do Player Nativo no desktop-next
 - **Loop de Eventos C do libmpv**: Thread dedicada em Rust consumindo `mpv_wait_event` e emitindo eventos IPC estruturados (`player://state`, `player://loaded`, `player://first-frame`, `player://error`, `player://metrics`).
 - **Máquina de Estados Única**: Estados formais `idle`, `creating`, `loading`, `playing`, `paused`, `stopped`, `ended`, `error`, `destroyed` com backend Rust como fonte de verdade.

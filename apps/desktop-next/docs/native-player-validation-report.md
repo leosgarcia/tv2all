@@ -1,5 +1,7 @@
 # Relatório Técnico: Diagnóstico e Validação do Player Nativo
 
+> Documento histórico. Para o estado atual do player, fullscreen, OSD e ciclo de vida entre seções, consulte `architecture.md`, `MIGRATION.md` e `parity-checklist.md`.
+
 Data de entrega: 2026-08-22  
 Módulo: `apps/desktop-next/` (Tauri 2 / Rust / libmpv / Win32 / React)
 

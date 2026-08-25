@@ -6,6 +6,9 @@ const API_BASE = "http://127.0.0.1:8765";
 // Cache em memória no frontend para deduplicar requisições de logos
 const logoCache = new Map<string, string | null>();
 const pendingLogoRequests = new Map<string, Promise<string | null>>();
+const profilesCache = new Map<string, SourceProfile[]>();
+const catalogCache = new Map<string, { status: string; channels: Channel[]; categories: Category[]; movies?: VodItem[]; series?: VodItem[]; stale?: boolean; error?: string }>();
+const seriesDetailCache = new Map<string, import("./types").SeriesDetailData>();
 
 export async function fetchHealth(): Promise<{ status: string }> {
   const res = await fetch(`${API_BASE}/health`);
@@ -13,8 +16,12 @@ export async function fetchHealth(): Promise<{ status: string }> {
 }
 
 export async function fetchProfiles(): Promise<SourceProfile[]> {
+  const cached = profilesCache.get("profiles");
+  if (cached) return cached;
   const res = await fetch(`${API_BASE}/profiles`);
-  return res.json();
+  const data = await res.json();
+  profilesCache.set("profiles", data);
+  return data;
 }
 
 export async function createProfile(payload: Partial<SourceProfile> & { password?: string }): Promise<SourceProfile> {
@@ -23,11 +30,15 @@ export async function createProfile(payload: Partial<SourceProfile> & { password
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  profilesCache.delete("profiles");
   return res.json();
 }
 
 export async function deleteProfile(profileId: string): Promise<void> {
   await fetch(`${API_BASE}/profiles/${profileId}`, { method: "DELETE" });
+  profilesCache.delete("profiles");
+  catalogCache.delete(`${profileId}:false`);
+  catalogCache.delete(`${profileId}:true`);
 }
 
 export async function fetchCatalog(profileId: string, forceRefresh = false): Promise<{
@@ -39,6 +50,9 @@ export async function fetchCatalog(profileId: string, forceRefresh = false): Pro
   stale?: boolean;
   error?: string;
 }> {
+  const cacheKey = `${profileId}:${forceRefresh ? "true" : "false"}`;
+  const cached = catalogCache.get(cacheKey);
+  if (cached && !forceRefresh) return cached;
   const res = await fetch(`${API_BASE}/catalog/${profileId}?force_refresh=${forceRefresh}`);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
@@ -72,7 +86,7 @@ export async function fetchCatalog(profileId: string, forceRefresh = false): Pro
     };
   });
 
-  return {
+  const normalized = {
     status: data.status || "ok",
     channels: normalizedChannels,
     categories: data.categories || [],
@@ -81,6 +95,8 @@ export async function fetchCatalog(profileId: string, forceRefresh = false): Pro
     stale: Boolean(data.stale),
     error: data.error || undefined,
   };
+  catalogCache.set(cacheKey, normalized);
+  return normalized;
 }
 
 export async function fetchFavorites(): Promise<string[]> {
@@ -167,7 +183,7 @@ export async function verifyParentalPin(pin: string): Promise<{ valid: boolean }
 }
 
 export async function exportBackup(): Promise<any> {
-  const res = await fetch(`${API_BASE}/backup/export`);
+  const res = await fetch(`${API_BASE}/backup/export`, { method: "POST" });
   return res.json();
 }
 
@@ -235,11 +251,16 @@ export async function fetchChannelLogo(logoUrl: string | null | undefined): Prom
 }
 
 export async function fetchSeriesDetail(profileId: string, seriesId: string): Promise<import("./types").SeriesDetailData> {
+  const cacheKey = `${profileId}:${seriesId}`;
+  const cached = seriesDetailCache.get(cacheKey);
+  if (cached) return cached;
   const res = await fetch(`${API_BASE}/series/${profileId}/${seriesId}`);
   if (!res.ok) {
     throw new Error("Falha ao carregar detalhes e episódios da série");
   }
-  return res.json();
+  const data = await res.json();
+  seriesDetailCache.set(cacheKey, data);
+  return data;
 }
 
 export async function buildCatchupUrl(channelUrl: string, startIso: string, durationSecs = 7200): Promise<string> {

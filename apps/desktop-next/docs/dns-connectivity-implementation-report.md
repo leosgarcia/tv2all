@@ -1,5 +1,7 @@
 # Relatório de Implementação: Conectividade e DNS Personalizado
 
+> Documento histórico. Para o estado atual da arquitetura, consulte `architecture.md` e `parity-checklist.md`.
+
 Data: 2026-08-22  
 Módulo: `apps/desktop-next/` (TV2All Desktop Next)
 
@@ -68,7 +70,7 @@ Para preservar a cadeia de confiança TLS e a integridade de certificados X.509:
 
 ## 7. Diagnóstico e Observabilidade
 
-O modal flutuante `Diag` (tecla `D`) foi expandido com a seção **🌐 Conectividade & DNS**:
+O modal flutuante `Diag` (tecla `D`) foi expandido com a seção **Conectividade & DNS**:
 - Modo DNS ativo (`system`, `cloudflare`, `google`, `quad9`, `custom`)
 - Host Lógico
 - Esquema (`HTTP` ou `HTTPS`)
@@ -95,7 +97,7 @@ Foram implementados 10 testes unitários em `test_dns_connectivity.py`:
 - `test_dns_test_endpoint`: Endpoint de teste com retorno sanitizado e IP mascarado.
 
 **Resultado da suíte completa de testes**:
-`154 passed in 7.10s` (100% de sucesso).
+Registro histórico da execução daquele momento: `154 passed in 7.10s` (100% de sucesso). A suíte específica atual do backend `desktop-next` tem 10 testes em `backend/tests/test_dns_connectivity.py`; consulte `README.md` e `parity-checklist.md` para o status vivo.
 
 ---
 

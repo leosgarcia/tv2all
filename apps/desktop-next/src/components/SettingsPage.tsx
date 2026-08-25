@@ -11,10 +11,10 @@ import {
   importBackup,
   testDnsResolution,
 } from "../api";
-import { Server, Globe, Shield, Plus, Trash2, Save, Download, Upload, Check } from "lucide-react";
+import { Server, Globe, Shield, Plus, Trash2, Save, Download, Upload, Check, ShieldAlert, Info } from "lucide-react";
 
 export function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<"sources" | "network" | "security">("sources");
+  const [activeTab, setActiveTab] = useState<"sources" | "network" | "security" | "disclaimer" | "about">("sources");
   const [profiles, setProfiles] = useState<SourceProfile[]>([]);
   const [settings, setSettings] = useState<AppSettings>({});
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
@@ -159,6 +159,28 @@ export function SettingsPage() {
         >
           <Shield className="w-4 h-4" />
           Segurança e Backup
+        </button>
+        <button
+          onClick={() => setActiveTab("disclaimer")}
+          className={`flex items-center gap-2 px-4 py-2 border-b-2 text-xs font-semibold transition-colors ${
+            activeTab === "disclaimer"
+              ? "border-[#0ea5e9] text-[#38bdf8]"
+              : "border-transparent text-[#8798ae] hover:text-[#ebf4ff]"
+          }`}
+        >
+          <ShieldAlert className="w-4 h-4" />
+          Disclaimer
+        </button>
+        <button
+          onClick={() => setActiveTab("about")}
+          className={`flex items-center gap-2 px-4 py-2 border-b-2 text-xs font-semibold transition-colors ${
+            activeTab === "about"
+              ? "border-[#0ea5e9] text-[#38bdf8]"
+              : "border-transparent text-[#8798ae] hover:text-[#ebf4ff]"
+          }`}
+        >
+          <Info className="w-4 h-4" />
+          Sobre
         </button>
       </div>
 
@@ -319,11 +341,11 @@ export function SettingsPage() {
                   }}
                   className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
                 >
-                  <option value="system">💻 DNS do Sistema (Padrão do Windows)</option>
-                  <option value="cloudflare">🚀 Cloudflare DNS (1.1.1.1 / 1.0.0.1)</option>
-                  <option value="google">🌐 Google Public DNS (8.8.8.8 / 8.8.4.4)</option>
-                  <option value="quad9">🛡️ Quad9 DNS Seguro (9.9.9.9 / 149.112.112.112)</option>
-                  <option value="custom">⚙️ Personalizado (Servidores IP explícitos)</option>
+                  <option value="system">DNS do Sistema (Padrão do Windows)</option>
+                  <option value="cloudflare">Cloudflare DNS (1.1.1.1 / 1.0.0.1)</option>
+                  <option value="google">Google Public DNS (8.8.8.8 / 8.8.4.4)</option>
+                  <option value="quad9">Quad9 DNS Seguro (9.9.9.9 / 149.112.112.112)</option>
+                  <option value="custom">Personalizado (Servidores IP explícitos)</option>
                 </select>
               </div>
 
@@ -454,7 +476,7 @@ export function SettingsPage() {
                 onChange={(e) => setSettings({ ...settings, hwdec: e.target.value })}
                 className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
               >
-                <option value="auto-safe">⚡ Automática Segura (auto-safe) - Recomendado</option>
+                <option value="auto-safe">Automática Segura (auto-safe) - Recomendado</option>
                 <option value="d3d11va">Direct3D 11 (d3d11va - Nativo Windows)</option>
                 <option value="nvdec">NVIDIA NVDEC (nvdec)</option>
                 <option value="no">Desativada (Software)</option>
@@ -536,6 +558,66 @@ export function SettingsPage() {
                 Exportar JSON
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "disclaimer" && (
+        <div className="max-w-4xl bg-[#111827] border border-[#273343] rounded-xl p-6 space-y-4 text-xs leading-relaxed">
+          <h2 className="text-sm font-bold text-[#38bdf8] flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4" />
+            Termo de Responsabilidade e Uso
+          </h2>
+          <p className="text-[#cbd5e1]">
+            O TV2All é um aplicativo de reprodução de mídia (media player) de uso geral. Ele não hospeda,
+            armazena, distribui, produz ou tem qualquer vínculo com conteúdo audiovisual de terceiros.
+          </p>
+          <p className="text-[#cbd5e1]">
+            O aplicativo funciona exclusivamente como um cliente técnico capaz de se conectar a fontes de
+            conteúdo (playlists M3U/M3U8, servidores Xtream Codes ou portais Stalker/Ministra) fornecidas
+            e configuradas pelo próprio usuário. O TV2All não fornece, revende, indica ou possui qualquer
+            relação comercial com provedores de conteúdo, assinaturas IPTV ou serviços de streaming.
+          </p>
+          <p className="text-[#cbd5e1]">
+            Toda fonte de conteúdo adicionada é de responsabilidade exclusiva do usuário, que declara
+            possuir a titularidade legal, licença ou autorização necessária para acessar e reproduzir o
+            conteúdo correspondente. O TV2All não verifica, monitora, aprova ou se responsabiliza pela
+            legalidade, origem ou conteúdo transmitido pelas fontes cadastradas pelo usuário.
+          </p>
+          <div className="space-y-2 text-[#cbd5e1]">
+            <p>Ao continuar, você declara estar ciente de que:</p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>É o único responsável pelas fontes de conteúdo que configurar e utilizar dentro do aplicativo.</li>
+              <li>
+                O uso do aplicativo para acessar conteúdo protegido por direitos autorais sem a devida
+                autorização é de sua exclusiva responsabilidade, sujeito às leis aplicáveis em sua jurisdição.
+              </li>
+              <li>
+                O TV2All e seus desenvolvedores não se responsabilizam por qualquer conteúdo transmitido,
+                disponibilidade dos serviços de terceiros, ou consequências decorrentes do uso de fontes não autorizadas.
+              </li>
+              <li>
+                As credenciais e URLs de fontes cadastradas permanecem armazenadas localmente em seu dispositivo,
+                sob sua responsabilidade de proteção.
+              </li>
+            </ul>
+          </div>
+          <p className="font-semibold text-[#ebf4ff]">
+            Ao instalar e usar o TV2All, você confirma ter lido, compreendido e concordado com estes termos.
+          </p>
+        </div>
+      )}
+
+      {activeTab === "about" && (
+        <div className="max-w-3xl bg-[#111827] border border-[#273343] rounded-xl p-6 space-y-4 text-xs leading-relaxed">
+          <h2 className="text-sm font-bold text-[#38bdf8] flex items-center gap-2">
+            <Info className="w-4 h-4" />
+            Sobre
+          </h2>
+          <div className="space-y-2 text-[#cbd5e1]">
+            <p>TV2All Desktop Next</p>
+            <p>Direitos autorais © 2026 WL Tech. Todos os direitos reservados.</p>
+            <p>Desenvolvido por WL Tech.</p>
           </div>
         </div>
       )}

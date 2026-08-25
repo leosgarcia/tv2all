@@ -1,5 +1,7 @@
 # Validação de Conectividade e DNS Personalizado
 
+> Documento histórico. Para o estado atual da arquitetura, consulte `architecture.md` e `parity-checklist.md`.
+
 Data de execução: 2026-08-22  
 Módulo: `apps/desktop-next/` (TV2All Desktop Next)
 

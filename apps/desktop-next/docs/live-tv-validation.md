@@ -1,5 +1,7 @@
 # Validação Manual: TV Ao Vivo e Player Nativo
 
+> Documento histórico. Para o estado atual do player, fullscreen, OSD e ciclo de vida entre seções, consulte `architecture.md`, `MIGRATION.md` e `parity-checklist.md`.
+
 Checklist de validação manual de ponta a ponta para o reprodutor nativo libmpv sob Tauri / Win32.
 
 ---
