@@ -52,10 +52,31 @@ impl ManagedBackend {
             .unwrap_or_else(|| std::path::PathBuf::from("."))
     }
 
-    fn spawn() -> Self {
-        let repo_root = Self::repo_root();
+    fn spawn(app_handle: &tauri::AppHandle) -> Self {
+        #[cfg(target_os = "windows")]
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-        // 1. Tenta o executável Python do .venv local para garantir que fastapi/uvicorn estejam presentes
+        // 1. Prioriza o executável compilado standalone empacotado em resources/backend/tv2all_backend.exe
+        if let Ok(resource_backend) = app_handle.path().resolve("resources/backend/tv2all_backend.exe", tauri::path::BaseDirectory::Resource) {
+            if resource_backend.exists() {
+                let mut cmd = Command::new(&resource_backend);
+                cmd.args(["--host", "127.0.0.1", "--port", "8765"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                #[cfg(target_os = "windows")]
+                cmd.creation_flags(CREATE_NO_WINDOW);
+
+                let child = cmd.spawn().ok();
+                if child.is_some() {
+                    return Self { child };
+                }
+            }
+        }
+
+        // 2. Fallback de desenvolvimento: tenta o executável Python do .venv local para rodar uvicorn
+        let repo_root = Self::repo_root();
         let venv_python = repo_root.join(".venv").join("Scripts").join("python.exe");
         let python_exe = if venv_python.exists() {
             venv_python
@@ -63,24 +84,26 @@ impl ManagedBackend {
             std::path::PathBuf::from("python")
         };
 
-        let child = Command::new(python_exe)
-            .args([
-                "-m",
-                "uvicorn",
-                "tv2all_api:app",
-                "--app-dir",
-                "apps/desktop-next/backend",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                "8765",
-            ])
-            .current_dir(repo_root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok();
+        let mut cmd = Command::new(python_exe);
+        cmd.args([
+            "-m",
+            "uvicorn",
+            "tv2all_api:app",
+            "--app-dir",
+            "apps/desktop-next/backend",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8765",
+        ])
+        .current_dir(repo_root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+
+        let child = cmd.spawn().ok();
 
         Self { child }
     }
@@ -303,13 +326,15 @@ pub fn run() {
         .setup(|app| {
             let resource_runtime_dir = app
                 .path()
-                .resolve("../runtime", tauri::path::BaseDirectory::Resource)
-                .unwrap_or_else(|_| std::path::PathBuf::from("../runtime"));
+                .resolve("resources/runtime", tauri::path::BaseDirectory::Resource)
+                .unwrap_or_else(|_| std::path::PathBuf::from("resources/runtime"));
             let repo_runtime_dir = ManagedBackend::repo_root()
                 .join("apps")
                 .join("legacy-qt")
                 .join("runtime");
-            let runtime_dir = if repo_runtime_dir.join("libmpv-2.dll").exists() {
+            let runtime_dir = if resource_runtime_dir.join("libmpv-2.dll").exists() {
+                resource_runtime_dir
+            } else if repo_runtime_dir.join("libmpv-2.dll").exists() {
                 repo_runtime_dir
             } else {
                 resource_runtime_dir
@@ -318,9 +343,11 @@ pub fn run() {
             let mut player = NativePlayer::new(runtime_dir);
             player.set_app_handle(app.handle().clone());
 
+            let backend_handle = ManagedBackend::spawn(app.handle());
+
             app.manage(AppState {
                 player: Mutex::new(player),
-                backend: Mutex::new(ManagedBackend::spawn()),
+                backend: Mutex::new(backend_handle),
             });
             Ok(())
         })
@@ -346,3 +373,4 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running TV2All Desktop Next");
 }
+

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "TV2All Desktop Next",
+  "productName": "TV2All Player",
   "version": "0.1.0",
-  "identifier": "br.com.tv2all.desktop-next",
+  "identifier": "br.com.tv2all.player",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "TV2All Desktop Next",
+        "title": "TV2All Player",
         "width": 1280,
         "height": 768,
         "minWidth": 960,
@@ -31,7 +31,29 @@
     }
   },
   "bundle": {
-    "active": false,
-    "targets": "all"
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/backend/*",
+      "resources/runtime/*"
+    ],
+    "copyright": "Copyright © 2026 TV2All. Todos os direitos reservados.",
+    "shortDescription": "TV2All Player",
+    "longDescription": "Reprodutor de mídia moderno com backend FastAPI integrado e motor nativo libmpv.",
+    "windows": {
+      "nsis": {
+        "languages": ["PortugueseBR", "English"],
+        "displayLanguageSelector": true,
+        "installMode": "currentUser"
+      }
+    }
   }
 }
+

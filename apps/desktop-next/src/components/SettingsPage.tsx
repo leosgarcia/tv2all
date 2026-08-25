@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { SourceProfile, AppSettings, DnsTestResult } from "../types";
 import {
   fetchProfiles,
@@ -11,9 +12,10 @@ import {
   importBackup,
   testDnsResolution,
 } from "../api";
-import { Server, Globe, Shield, Plus, Trash2, Save, Download, Upload, Check, ShieldAlert, Info } from "lucide-react";
+import { Server, Globe, Shield, Plus, Trash2, Save, Download, Upload, Check, ShieldAlert, Info, Languages } from "lucide-react";
 
 export function SettingsPage() {
+  const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<"sources" | "network" | "security" | "disclaimer" | "about">("sources");
   const [profiles, setProfiles] = useState<SourceProfile[]>([]);
   const [settings, setSettings] = useState<AppSettings>({});
@@ -460,6 +462,36 @@ export function SettingsPage() {
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+
+          <div className="h-px bg-[#273343]" />
+
+          {/* Configurações de Idioma da Interface */}
+          <div className="space-y-4">
+            <h3 className="text-sm font-bold text-[#38bdf8] flex items-center gap-2">
+              <Languages className="w-4 h-4" />
+              {t("settings.language")}
+            </h3>
+            <div>
+              <label className="block text-[#cbd5e1] mb-1 font-medium">{t("settings.language")}</label>
+              <select
+                value={i18n.language.startsWith("en") ? "en" : "pt-BR"}
+                onChange={(e) => {
+                  const lang = e.target.value;
+                  i18n.changeLanguage(lang);
+                  try {
+                    localStorage.setItem("tv2all_language", lang);
+                  } catch {}
+                }}
+                className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+              >
+                <option value="pt-BR">Português do Brasil (pt-BR)</option>
+                <option value="en">English (US / UK)</option>
+              </select>
+              <span className="text-[10px] text-[#8798ae] mt-1 block">
+                {t("settings.languageHelp")}
+              </span>
             </div>
           </div>
 

@@ -1,0 +1,38 @@
+import i18n from "i18next";
+import { initReactI18next } from "react-i18next";
+import LanguageDetector from "i18next-browser-languagedetector";
+
+import ptBR from "./locales/pt-BR.json";
+import en from "./locales/en.json";
+
+export const defaultNS = "translation";
+export const resources = {
+  "pt-BR": {
+    translation: ptBR,
+  },
+  "pt": {
+    translation: ptBR,
+  },
+  "en": {
+    translation: en,
+  },
+} as const;
+
+i18n
+  .use(LanguageDetector)
+  .use(initReactI18next)
+  .init({
+    resources,
+    fallbackLng: "pt-BR",
+    debug: false,
+    interpolation: {
+      escapeValue: false, // React já faz escape por padrão
+    },
+    detection: {
+      order: ["localStorage", "navigator"],
+      caches: ["localStorage"],
+      lookupLocalStorage: "tv2all_language",
+    },
+  });
+
+export default i18n;

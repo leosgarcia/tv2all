@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Tv,
   Film,
@@ -23,6 +24,7 @@ export function Sidebar({
   collapsed: externalCollapsed,
   onToggleCollapse: externalOnToggleCollapse,
 }: SidebarProps) {
+  const { t } = useTranslation();
   const [internalCollapsed, setInternalCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem("tv2all_sidebar_collapsed") === "true";
@@ -48,12 +50,12 @@ export function Sidebar({
   };
 
   const navItems = [
-    { id: "live", label: "TV Ao Vivo", icon: Tv },
-    { id: "movies", label: "Filmes", icon: Film },
-    { id: "series", label: "Séries", icon: Clapperboard },
-    { id: "epg", label: "Grade EPG", icon: Calendar },
-    { id: "multiview", label: "Multiview", icon: Grid2X2 },
-    { id: "settings", label: "Configurações", icon: Settings },
+    { id: "live", label: t("sidebar.liveTv"), icon: Tv },
+    { id: "movies", label: t("sidebar.movies"), icon: Film },
+    { id: "series", label: t("sidebar.series"), icon: Clapperboard },
+    { id: "epg", label: t("sidebar.epg"), icon: Calendar },
+    { id: "multiview", label: t("sidebar.multiview"), icon: Grid2X2 },
+    { id: "settings", label: t("sidebar.settings"), icon: Settings },
   ];
 
   return (

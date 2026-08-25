@@ -908,3 +908,15 @@ def get_playback_target(payload: PlaybackTargetPayload) -> dict[str, Any]:
 
 def create_app() -> FastAPI:
     return app
+
+
+if __name__ == "__main__":
+    import uvicorn
+    import argparse
+
+    parser = argparse.ArgumentParser(description="TV2All Local Backend API")
+    parser.add_argument("--host", default="127.0.0.1", help="Host address")
+    parser.add_argument("--port", type=int, default=8765, help="Port number")
+    args = parser.parse_args()
+
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")

@@ -24,8 +24,8 @@ export function Titlebar() {
     >
       <div className="flex items-center gap-2 pointer-events-none">
         <Tv className="w-4 h-4 text-[#0ea5e9]" />
-        <span className="text-xs font-semibold tracking-wide text-[#ebf4ff]">TV2All Desktop Next</span>
-        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#111827] text-[#38bdf8] border border-[#273343]">v2.4 PRO</span>
+        <span className="text-xs font-semibold tracking-wide text-[#ebf4ff]">TV2All Player</span>
+        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#111827] text-[#38bdf8] border border-[#273343]">v0.1.0 Beta</span>
       </div>
 
       <div className="flex items-center gap-1" data-tauri-drag-region="false">
