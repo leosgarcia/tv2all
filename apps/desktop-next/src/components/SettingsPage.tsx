@@ -5,6 +5,7 @@ import { useProfile } from "../ProfileContext";
 import {
   fetchProfiles,
   createProfile,
+  updateProfile,
   deleteProfile,
   fetchSettings,
   updateSettings,
@@ -13,7 +14,7 @@ import {
   importBackup,
   testDnsResolution,
 } from "../api";
-import { Server, Globe, Shield, Plus, Trash2, Save, Download, Upload, Check, ShieldAlert, Info, Languages, Play, CheckCircle } from "lucide-react";
+import { Server, Globe, Shield, Plus, Trash2, Save, Download, Upload, Check, ShieldAlert, Info, Languages, Play, CheckCircle, Pencil, X } from "lucide-react";
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation();
@@ -35,6 +36,7 @@ export function SettingsPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [rememberPassword, setRememberPassword] = useState(true);
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
 
   // Form PIN
   const [newPin, setNewPin] = useState("");
@@ -55,26 +57,49 @@ export function SettingsPage() {
     }
   }
 
-  async function handleAddProfile(e: React.FormEvent) {
+  function clearSourceForm() {
+    setSourceName("");
+    setSourceUrl("");
+    setUsername("");
+    setPassword("");
+    setRememberPassword(true);
+    setEditingProfileId(null);
+  }
+
+  function beginEditProfile(profile: SourceProfile) {
+    setEditingProfileId(profile.profile_id);
+    setSourceName(profile.name);
+    setSourceType(profile.source_type);
+    setSourceUrl(profile.source);
+    setUsername(profile.username || "");
+    setPassword("");
+    setRememberPassword(Boolean(profile.remember_password));
+  }
+
+  async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await createProfile({
+      const payload = {
         name: sourceName,
         source_type: sourceType,
         source: sourceUrl,
         username: username || undefined,
         password: password || undefined,
         remember_password: rememberPassword,
-      });
-      setSourceName("");
-      setSourceUrl("");
-      setUsername("");
-      setPassword("");
+      };
+      if (editingProfileId) {
+        await updateProfile(editingProfileId, payload);
+        await setActiveProfile(editingProfileId);
+      } else {
+        const created = await createProfile(payload);
+        await setActiveProfile(created.profile_id);
+      }
+      clearSourceForm();
       await refreshProfiles();
       loadData();
       flashSaved();
     } catch (err) {
-      console.error("Erro ao adicionar perfil:", err);
+      console.error("Erro ao salvar perfil:", err);
     }
   }
 
@@ -194,10 +219,10 @@ export function SettingsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-[#111827] border border-[#273343] rounded-xl p-5">
             <h2 className="text-sm font-bold mb-4 flex items-center gap-2 text-[#38bdf8]">
-              <Plus className="w-4 h-4" />
-              Adicionar Nova Fonte
+              {editingProfileId ? <Pencil className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              {editingProfileId ? "Editar Fonte" : "Adicionar Nova Fonte"}
             </h2>
-            <form onSubmit={handleAddProfile} className="space-y-3 text-xs">
+            <form onSubmit={handleSaveProfile} className="space-y-3 text-xs">
               <div>
                 <label className="block text-[#8798ae] mb-1 font-medium">Nome do Perfil</label>
                 <input
@@ -226,19 +251,21 @@ export function SettingsPage() {
               <div>
                 <label className="block text-[#8798ae] mb-1 font-medium">URL / Servidor</label>
                 <input
-                  type="url"
+                  type="text"
                   required
-                  placeholder="http://servidor.exemplo:8080"
+                  placeholder={sourceType === "m3u" ? "https://exemplo/lista.m3u ou C:\\listas\\canais.m3u" : "http://servidor.exemplo:8080"}
                   value={sourceUrl}
                   onChange={(e) => setSourceUrl(e.target.value)}
                   className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
                 />
               </div>
 
-              {sourceType === "xtream" && (
+              {(sourceType === "xtream" || sourceType === "stalker") && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[#8798ae] mb-1 font-medium">Usuário</label>
+                    <label className="block text-[#8798ae] mb-1 font-medium">
+                      {sourceType === "stalker" ? "MAC" : "Usuário"}
+                    </label>
                     <input
                       type="text"
                       required
@@ -247,19 +274,23 @@ export function SettingsPage() {
                       className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
                     />
                   </div>
+                  {sourceType === "xtream" && (
                   <div>
                     <label className="block text-[#8798ae] mb-1 font-medium">Senha</label>
                     <input
                       type="password"
-                      required
+                      required={!editingProfileId}
+                      placeholder={editingProfileId ? "Deixe em branco para manter a senha atual" : ""}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
                     />
                   </div>
+                  )}
                 </div>
               )}
 
+              {sourceType === "xtream" && (
               <div className="flex items-center gap-2 pt-2">
                 <input
                   type="checkbox"
@@ -272,13 +303,27 @@ export function SettingsPage() {
                   Lembrar senha neste dispositivo (Cofre Seguro do Windows)
                 </label>
               </div>
+              )}
 
-              <button
-                type="submit"
-                className="w-full mt-3 bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold py-2.5 rounded-lg transition-colors shadow-lg shadow-[#0ea5e9]/20"
-              >
-                Cadastrar e Carregar Fonte
-              </button>
+              <div className="flex gap-2 pt-1">
+                {editingProfileId && (
+                  <button
+                    type="button"
+                    onClick={clearSourceForm}
+                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#1f293d] hover:bg-[#273343] text-[#cbd5e1] font-semibold transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                    Cancelar
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="flex-1 flex items-center justify-center gap-2 bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold py-2.5 rounded-lg transition-colors shadow-lg shadow-[#0ea5e9]/20"
+                >
+                  <Save className="w-4 h-4" />
+                  {editingProfileId ? "Salvar Alterações" : "Cadastrar e Carregar Fonte"}
+                </button>
+              </div>
             </form>
           </div>
 
@@ -326,6 +371,13 @@ export function SettingsPage() {
                           <span>Carregar</span>
                         </button>
                       )}
+                      <button
+                        onClick={() => beginEditProfile(p)}
+                        className="p-2 text-[#38bdf8] hover:bg-[#0ea5e9]/10 rounded-lg transition-colors"
+                        title="Editar Fonte"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
                       <button
                         onClick={async () => {
                           await handleDeleteProfile(p.profile_id);

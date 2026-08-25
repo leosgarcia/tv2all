@@ -115,25 +115,26 @@ export function Sidebar({
         })}
       </div>
 
-      {/* Footer / Status do libmpv */}
+      {/* Footer / Status do player */}
       <div
-        className={`bg-[#111827] border border-[#273343] rounded-lg transition-all ${
-          isCollapsed ? "p-2 flex items-center justify-center" : "p-2.5 text-[11px] text-[#8798ae]"
+        className={`transition-all ${
+          isCollapsed
+            ? "flex items-center justify-center"
+            : "flex items-center justify-between rounded-lg border border-[#273343] bg-[#111827] px-2.5 py-2"
         }`}
-        title={isCollapsed ? "libmpv Core: Pronto (HW+ d3d11va)" : undefined}
+        title="Player pronto. Detalhes de libmpv e decodificação ficam em Diag."
       >
         {isCollapsed ? (
-          <span className="w-2.5 h-2.5 rounded-full bg-[#58d38e] animate-pulse" />
+          <span className="w-2.5 h-2.5 rounded-full bg-[#58d38e]" />
         ) : (
           <>
-            <div className="flex items-center justify-between font-semibold text-[#ebf4ff]">
-              <span>libmpv Core</span>
-              <span className="text-[#58d38e] flex items-center gap-1 text-[10px]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#58d38e] animate-pulse" />
-                Pronto
-              </span>
-            </div>
-            <div className="mt-0.5 text-[10px] text-[#8798ae]">HW+: d3d11va / auto-safe</div>
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#58d38e]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#58d38e]" />
+              Pronto
+            </span>
+            <span className="rounded-md bg-[#0ea5e9]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#38bdf8] border border-[#0ea5e9]/30">
+              HW+
+            </span>
           </>
         )}
       </div>

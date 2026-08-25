@@ -14,6 +14,8 @@ Nota de auditoria em 2026-08-22: A cadeia da TV Ao Vivo foi validada de ponta a 
 
 Nota de auditoria em 2026-08-25: O padrão de player foi unificado entre TV Ao Vivo, Filmes e Séries. Os três fluxos usam `useNativePlayerViewport`, atalhos coerentes, OSD auto-hide, fullscreen com inset temporário para controles e parada centralizada do player ao navegar entre seções. A reprodução real de Filmes/VOD foi validada manualmente no app principal.
 
+Nota de manutenção em 2026-08-25: A TV Ao Vivo recebeu correção definitiva no filtro de categorias compostas M3U (`;` e `/`), usando chave canônica compartilhada entre contagem e filtragem. A barra inferior do player foi ajustada para janela inicial não maximizada e fullscreen, evitando cortes nos controles. A sidebar passou a exibir apenas status discreto `Pronto` + `HW+`, mantendo detalhes técnicos no painel `Diag`.
+
 ## Núcleo de Reprodução
 
 - `[v]` libmpv nativo via Rust/Tauri, child window Win32 nativa sincronizada ao layout React com HWND_TOP e DPI scaling.
@@ -44,7 +46,7 @@ Nota de auditoria em 2026-08-25: O padrão de player foi unificado entre TV Ao V
 - `[~]` Reautenticação sob demanda quando senha não foi salva. Modal implementado; cofre usa backend Python/Windows Credential Manager.
 - `[v]` Player embutido libmpv nativo: renderização com D3D11 e aceleração em hardware validada em execução real.
 - `[v]` Overlay de canal e barra OSD inferior com informações de canal, EPG e métricas de zapping.
-- `[v]` OSD translúcido com auto-hide, controles de mídia e feedback toast; em fullscreen, o vídeo recua temporariamente para manter controles visíveis/clicáveis.
+- `[v]` OSD translúcido com auto-hide, controles de mídia e feedback toast; em fullscreen, o vídeo recua temporariamente para manter controles visíveis/clicáveis, e a barra responsiva separa informações e controles quando a largura disponível é menor.
 
 ## Atalhos e Controle Remoto
 
@@ -97,7 +99,7 @@ Nota de auditoria em 2026-08-25: O padrão de player foi unificado entre TV Ao V
 ## Configurações
 
 - `[v]` Aba Fontes: criar fontes Xtream Codes, M3U/M3U8 e Stalker Portal.
-- `[v]` Aba Fontes: listar fontes salvas e excluir com confirmação.
+- `[v]` Aba Fontes: listar, editar e excluir fontes salvas com confirmação. A edição preserva `profile_id`, permite manter senha Xtream em branco e carrega a fonte editada como ativa.
 - `[v]` Aba Fontes: lembrar senha com cofre seguro (Windows Credential Manager / DPAPI).
 - `[v]` Aba Rede e Reprodução: Modos DNS (Sistema, Cloudflare 1.1.1.1, Google 8.8.8.8, Quad9 9.9.9.9, Personalizado).
 - `[v]` Aba Rede e Reprodução: Testador de resolução DNS em tempo real com família de IP mascarada.

@@ -34,6 +34,22 @@ export async function createProfile(payload: Partial<SourceProfile> & { password
   return res.json();
 }
 
+export async function updateProfile(profileId: string, payload: Partial<SourceProfile> & { password?: string }): Promise<SourceProfile> {
+  const res = await fetch(`${API_BASE}/profiles/${profileId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+    throw new Error(err.detail || `Falha ao atualizar fonte (${res.status})`);
+  }
+  profilesCache.delete("profiles");
+  catalogCache.delete(`${profileId}:false`);
+  catalogCache.delete(`${profileId}:true`);
+  return res.json();
+}
+
 export async function deleteProfile(profileId: string): Promise<void> {
   await fetch(`${API_BASE}/profiles/${profileId}`, { method: "DELETE" });
   profilesCache.delete("profiles");

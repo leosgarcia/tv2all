@@ -80,6 +80,25 @@ def test_switch_active_profile_via_patch_and_put(client):
     assert put_resp.json()["active_profile_id"] == p1["profile_id"]
 
 
+def test_update_profile_preserves_id_and_marks_active(client):
+    """Editar fonte preserva profile_id, atualiza campos e carrega a fonte editada."""
+    p1 = client.post("/profiles", json={"name": "P1", "source_type": "m3u", "source": "http://a.com/1.m3u"}).json()
+    p2 = client.post("/profiles", json={"name": "P2", "source_type": "m3u", "source": "http://a.com/2.m3u"}).json()
+    client.patch("/settings", json={"active_profile_id": p1["profile_id"]})
+
+    update_resp = client.put(
+        f"/profiles/{p2['profile_id']}",
+        json={"name": "P2 Editada", "source_type": "m3u", "source": "C:\\listas\\canais.m3u"},
+    )
+
+    assert update_resp.status_code == 200
+    body = update_resp.json()
+    assert body["profile_id"] == p2["profile_id"]
+    assert body["name"] == "P2 Editada"
+    assert body["source"] == "C:\\listas\\canais.m3u"
+    assert client.get("/settings").json()["active_profile_id"] == p2["profile_id"]
+
+
 def test_delete_non_active_profile_preserves_active(client):
     """Excluir um perfil que NÃO é o ativo não altera o active_profile_id."""
     p1 = client.post("/profiles", json={"name": "P1", "source_type": "m3u", "source": "http://a.com/1.m3u"}).json()

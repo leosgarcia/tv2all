@@ -306,6 +306,65 @@ def create_profile(payload: ProfilePayload) -> dict[str, Any]:
     return profile.to_dict()
 
 
+@app.put("/profiles/{profile_id}")
+def update_profile(profile_id: str, payload: ProfilePayload) -> dict[str, Any]:
+    source_store.load()
+    data = payload.model_dump()
+    for index, old_profile in enumerate(source_store.profiles):
+        if old_profile.profile_id != profile_id:
+            continue
+
+        password = data.get("password")
+        if not password:
+            password = old_profile.password
+            if not password and old_profile.source_type == "xtream" and old_profile.remember_password:
+                try:
+                    store = get_credential_store()
+                    if store.is_available():
+                        password = store.load_secret(build_credential_target(profile_id))
+                except Exception:
+                    password = None
+
+        remember_password = bool(data.get("remember_password")) if data.get("source_type") == "xtream" else False
+        profile = SourceProfile(
+            name=data["name"],
+            source_type=data["source_type"],
+            source=data["source"],
+            username=data.get("username"),
+            password=password,
+            epg_url=data.get("epg_url"),
+            enabled=True,
+            profile_id=profile_id,
+            remember_password=remember_password,
+        )
+
+        if profile.source_type == "xtream":
+            target = build_credential_target(profile.profile_id)
+            try:
+                store = get_credential_store()
+                if remember_password and password:
+                    if not store.save_secret(target, password):
+                        profile.remember_password = False
+                elif store.is_available():
+                    store.delete_secret(target)
+            except Exception:
+                profile.remember_password = False
+        elif old_profile.source_type == "xtream":
+            try:
+                store = get_credential_store()
+                if store.is_available():
+                    store.delete_secret(build_credential_target(profile_id))
+            except Exception:
+                pass
+
+        source_store.update(index, profile)
+        source_store.settings["active_profile_id"] = profile.profile_id
+        source_store.save()
+        return profile.to_dict()
+
+    raise HTTPException(status_code=404, detail="Perfil não encontrado")
+
+
 @app.delete("/profiles/{profile_id}")
 def delete_profile(profile_id: str) -> dict[str, bool]:
     source_store.load()

@@ -72,6 +72,27 @@ interface LiveTvPageProps {
   onNavigateSettings?: () => void;
 }
 
+const UNCATEGORIZED_LABEL = "Sem categoria";
+const CATEGORY_SPLIT_PATTERN = /[;/]/;
+
+function cleanCategoryLabel(value: string | null | undefined): string {
+  const normalized = String(value || "").normalize("NFKC").trim().replace(/\s+/g, " ");
+  return normalized || UNCATEGORIZED_LABEL;
+}
+
+function categoryKey(value: string): string {
+  return cleanCategoryLabel(value).toLocaleLowerCase("pt-BR");
+}
+
+function channelCategoryParts(group: string | null | undefined): Array<{ name: string; key: string }> {
+  const cleaned = cleanCategoryLabel(group);
+  return cleaned
+    .split(CATEGORY_SPLIT_PATTERN)
+    .map(cleanCategoryLabel)
+    .filter(Boolean)
+    .map((name) => ({ name, key: categoryKey(name) }));
+}
+
 export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
   const { activeProfileId, activeProfile, profiles, loading: loadingProfile } = useProfile();
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -231,26 +252,22 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
 
   // 5. Categorias computadas em tempo real (com suporte a categorias compostas "A;B" ou "A/B")
   const computedCategories = useMemo(() => {
-    const countsMap = new Map<string, number>();
+    const countsMap = new Map<string, { name: string; count: number }>();
 
     channels.forEach((ch) => {
       if (ch.visible === false) return;
-      const rawGrp = ch.group ? ch.group.trim().replace(/\s+/g, " ") : "Sem categoria";
-      
-      // Se a playlist contiver categorias múltiplas separadas por ';' (padrão IPTV-org),
-      // decompõe para que o canal apareça em cada uma das categorias individuais
-      const subGroups = rawGrp.includes(";")
-        ? rawGrp.split(";").map((s) => s.trim()).filter(Boolean)
-        : [rawGrp];
-
-      subGroups.forEach((grp) => {
-        countsMap.set(grp, (countsMap.get(grp) || 0) + 1);
+      channelCategoryParts(ch.group).forEach((cat) => {
+        const current = countsMap.get(cat.key);
+        if (current) {
+          current.count += 1;
+        } else {
+          countsMap.set(cat.key, { name: cat.name, count: 1 });
+        }
       });
     });
 
-    return Array.from(countsMap.entries())
-      .filter(([_, count]) => count > 0)
-      .map(([name, count]) => ({ name, count }))
+    return Array.from(countsMap.values())
+      .filter((cat) => cat.count > 0)
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   }, [channels]);
 
@@ -260,8 +277,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
 
   // 6. Filtro combinado de canais por categoria e busca
   const filteredChannels = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    const selCatNorm = selectedCategory.trim().toLowerCase();
+    const query = searchQuery.trim().toLocaleLowerCase("pt-BR");
 
     return channels.filter((ch) => {
       if (ch.visible === false) return false;
@@ -270,21 +286,15 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
       const isFav = favorites.has(chUrl);
 
       let matchesCategory = false;
-      if (selCatNorm === "all") {
+      if (selectedCategory === "all") {
         matchesCategory = true;
-      } else if (selCatNorm === "favorites") {
+      } else if (selectedCategory === "favorites") {
         matchesCategory = isFav;
       } else {
-        const rawGrp = ch.group ? ch.group.trim().replace(/\s+/g, " ") : "Sem categoria";
-        const subGroups = (rawGrp.includes(";")
-          ? rawGrp.split(";").map((s) => s.trim()).filter(Boolean)
-          : [rawGrp]
-        ).map((s) => s.toLowerCase());
-
-        matchesCategory = subGroups.includes(selCatNorm);
+        matchesCategory = channelCategoryParts(ch.group).some((cat) => cat.key === selectedCategory);
       }
 
-      const matchesSearch = query === "" || ch.name.toLowerCase().includes(query);
+      const matchesSearch = query === "" || ch.name.toLocaleLowerCase("pt-BR").includes(query);
       return matchesCategory && matchesSearch;
     });
   }, [channels, selectedCategory, searchQuery, favorites]);
@@ -624,10 +634,10 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
 
         {/* 3. Barra Inferior OSD Flutuante (some após 4s de inatividade do mouse) */}
         {osdVisible && (
-          <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-40 max-w-4xl w-[92%] bg-[#080d18]/95 backdrop-blur-xl border border-[#273343] p-3 px-6 rounded-3xl select-none flex items-center justify-between gap-6 shadow-2xl animate-fade-in transition-all pointer-events-auto">
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-40 max-w-5xl w-[92%] bg-[#080d18]/95 backdrop-blur-xl border border-[#273343] p-3 px-4 rounded-3xl select-none flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 xl:gap-5 shadow-2xl animate-fade-in transition-all pointer-events-auto">
             {/* Info do Canal e EPG */}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 mb-0.5">
+            <div className="min-w-0 w-full xl:flex-1">
+              <div className="flex items-center gap-2 mb-0.5 flex-wrap">
                 <span
                   className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
                     playerState === "playing"
@@ -655,12 +665,12 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
             </div>
 
             {/* Controles de Mídia */}
-            <div className="flex items-center gap-2 bg-[#0b101d] border border-[#273343] p-2 px-4 rounded-2xl shadow-xl flex-shrink-0">
+            <div className="w-full xl:w-auto flex items-center justify-center xl:justify-end gap-1.5 bg-[#0b101d] border border-[#273343] p-2 px-3 rounded-2xl shadow-xl flex-wrap">
               {/* Canal Anterior */}
               <button
                 onClick={handlePrevChannel}
                 disabled={!currentChannel}
-                className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors disabled:opacity-30"
+                className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors disabled:opacity-30 flex-shrink-0"
                 title="Canal Anterior (PageUp)"
               >
                 <SkipBack className="w-4 h-4" />
@@ -670,7 +680,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               <button
                 onClick={handleTogglePause}
                 disabled={playerState !== "playing" && playerState !== "paused"}
-                className={`p-2.5 rounded-xl border transition-all ${
+                className={`p-2.5 rounded-xl border transition-all flex-shrink-0 ${
                   playerState === "paused"
                     ? "bg-amber-500/25 border-amber-500/60 text-amber-400 ring-2 ring-amber-500/30 animate-pulse"
                     : "bg-[#0ea5e9]/25 border-[#0ea5e9]/60 text-[#38bdf8] ring-2 ring-[#0ea5e9]/30"
@@ -687,7 +697,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               {/* Stop */}
               <button
                 onClick={handleStop}
-                className="p-2 rounded-xl hover:bg-[#ef4444]/25 hover:border-[#ef4444]/50 text-[#ef4444] transition-colors"
+                className="p-2 rounded-xl hover:bg-[#ef4444]/25 hover:border-[#ef4444]/50 text-[#ef4444] transition-colors flex-shrink-0"
                 title="Parar Reprodução (S)"
               >
                 <Square className="w-4 h-4 fill-[#ef4444]" />
@@ -697,7 +707,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               <button
                 onClick={handleNextChannel}
                 disabled={!currentChannel}
-                className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors disabled:opacity-30"
+                className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors disabled:opacity-30 flex-shrink-0"
                 title="Próximo Canal (PageDown)"
               >
                 <SkipForward className="w-4 h-4" />
@@ -708,7 +718,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               {/* Mute */}
               <button
                 onClick={handleToggleMute}
-                className={`p-2 rounded-xl border transition-all ${
+                className={`p-2 rounded-xl border transition-all flex-shrink-0 ${
                   isMuted
                     ? "bg-red-500/25 border-red-500/60 text-red-400 ring-2 ring-red-500/30"
                     : "hover:bg-[#1a2333] border-transparent text-[#cbd5e1] hover:text-white"
@@ -718,14 +728,14 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                 {isMuted ? <VolumeX className="w-4 h-4 text-[#ef4444]" /> : <Volume2 className="w-4 h-4 text-white" />}
               </button>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-shrink-0">
                 <input
                   type="range"
                   min="0"
                   max="100"
                   value={isMuted ? 0 : volume}
                   onChange={(e) => handleVolumeChange(parseInt(e.target.value, 10))}
-                  className="w-20 accent-[#0ea5e9] cursor-pointer h-1.5 bg-[#1f293d] rounded-lg"
+                  className="w-16 xl:w-20 accent-[#0ea5e9] cursor-pointer h-1.5 bg-[#1f293d] rounded-lg"
                 />
                 <span className="text-[10px] font-mono font-bold text-[#8798ae] w-8 text-right">
                   {isMuted ? "0%" : `${volume}%`}
@@ -737,7 +747,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               {/* Proporção de Tela */}
               <button
                 onClick={handleCycleAspectRatio}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0ea5e9]/15 border border-[#0ea5e9]/50 text-xs font-semibold text-[#38bdf8] hover:bg-[#0ea5e9]/25 transition-all"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#0ea5e9]/15 border border-[#0ea5e9]/50 text-xs font-semibold text-[#38bdf8] hover:bg-[#0ea5e9]/25 transition-all flex-shrink-0"
                 title="Alternar Proporção (A)"
               >
                 <Tv className="w-3.5 h-3.5 text-[#0ea5e9]" />
@@ -747,7 +757,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               {/* Áudio */}
               <button
                 onClick={handleCycleAudio}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0ea5e9]/15 border border-[#0ea5e9]/50 text-xs font-semibold text-[#38bdf8] hover:bg-[#0ea5e9]/25 transition-all"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#0ea5e9]/15 border border-[#0ea5e9]/50 text-xs font-semibold text-[#38bdf8] hover:bg-[#0ea5e9]/25 transition-all flex-shrink-0"
                 title="Alternar Áudio"
               >
                 <Languages className="w-3.5 h-3.5 text-[#0ea5e9]" />
@@ -757,7 +767,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               {/* Legendas */}
               <button
                 onClick={handleCycleSubtitles}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all flex-shrink-0 ${
                   subtitleTrack !== "SUB" && subtitleTrack !== "Desativada"
                     ? "bg-[#10b981]/25 border-[#10b981]/60 text-[#10b981] ring-2 ring-[#10b981]/30"
                     : "border-[#273343] text-[#cbd5e1] hover:text-[#38bdf8]"
@@ -766,21 +776,6 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               >
                 <MessageSquare className="w-3.5 h-3.5 text-[#0ea5e9]" />
                 <span className="text-[11px]">SUB</span>
-              </button>
-
-              <div className="h-5 w-px bg-[#273343] mx-1" />
-
-              {/* Sair de Tela Cheia */}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  exitFullscreen();
-                }}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0ea5e9] text-white font-bold text-xs shadow-lg shadow-[#0ea5e9]/30 transition-all hover:bg-[#38bdf8] hover:scale-105 active:scale-95 cursor-pointer"
-                title="Sair de Tela Cheia (ESC / F / F11)"
-              >
-                <Minimize2 className="w-4 h-4" />
-                <span>Sair de Tela Cheia</span>
               </button>
             </div>
           </div>
@@ -831,7 +826,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
         </div>
       )}
 
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex min-w-0 overflow-hidden">
         {/* Coluna 1: Categorias Reais */}
         <div className="w-56 min-w-[200px] bg-[#080d18] border-r border-[#273343] flex flex-col p-2 select-none flex-shrink-0">
           <div className="flex items-center justify-between px-2 py-2 text-xs font-bold text-[#8798ae] uppercase tracking-wider">
@@ -885,11 +880,12 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
             <div className="h-px bg-[#273343] my-1" />
 
             {computedCategories.map((cat: { name: string; count: number }) => {
-              const isSelected = selectedCategory === cat.name;
+              const catId = categoryKey(cat.name);
+              const isSelected = selectedCategory === catId;
               return (
                 <button
-                  key={cat.name}
-                  onClick={() => setSelectedCategory(cat.name)}
+                  key={catId}
+                  onClick={() => setSelectedCategory(catId)}
                   className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all ${
                     isSelected
                       ? "bg-[#0ea5e9]/15 text-[#38bdf8] font-bold border border-[#0ea5e9]/40 shadow-sm"
@@ -929,7 +925,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
 
               return (
                 <div
-                  key={ch.id || chUrl || idx}
+                  key={chUrl || `${ch.id || ch.name}-${idx}`}
                   onClick={() => playChannel(ch)}
                   className={`group flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all ${
                     isCur
@@ -980,7 +976,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
         </div>
 
         {/* Coluna 3: Player Area */}
-        <div className="flex-1 flex flex-col relative bg-black overflow-hidden">
+        <div className="flex-1 min-w-0 flex flex-col relative bg-black overflow-hidden">
           {/* Botão Discreto de Diagnóstico */}
           <button
             onClick={() => setShowDiagnostics((prev) => !prev)}
@@ -1194,10 +1190,10 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
           </div>
 
           {/* 2. Barra Inferior de Controles & EPG */}
-          <div className="bg-[#080d18] border-t border-[#273343] p-3 px-4 select-none z-20 flex-shrink-0">
-            <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="bg-[#080d18] border-t border-[#273343] p-2.5 px-3 select-none z-20 flex-shrink-0">
+            <div className="flex items-center justify-between gap-2 2xl:gap-4 flex-wrap">
               {/* Informações do Canal e EPG */}
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-[260px]">
                 <div className="flex items-center gap-2 flex-wrap mb-1">
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
@@ -1239,12 +1235,12 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               </div>
 
               {/* Controles de Mídia OSD */}
-              <div className="flex items-center gap-1.5 bg-[#0b101d] border border-[#273343] p-1.5 px-3 rounded-2xl shadow-xl flex-shrink-0">
+              <div className="w-full 2xl:w-auto max-w-full flex items-center justify-end gap-1 bg-[#0b101d] border border-[#273343] p-1.5 px-2 rounded-2xl shadow-xl flex-wrap">
                 {/* Canal Anterior */}
                 <button
                   onClick={handlePrevChannel}
                   disabled={!currentChannel}
-                  className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors disabled:opacity-30"
+                  className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors disabled:opacity-30 flex-shrink-0"
                   title="Canal Anterior (PageUp / Seta Cima)"
                   aria-label="Canal Anterior"
                 >
@@ -1255,7 +1251,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                 <button
                   onClick={handleTogglePause}
                   disabled={playerState !== "playing" && playerState !== "paused"}
-                  className={`p-2.5 rounded-xl border transition-all disabled:opacity-30 ${
+                  className={`p-2.5 rounded-xl border transition-all disabled:opacity-30 flex-shrink-0 ${
                     playerState === "paused"
                       ? "bg-amber-500/25 border-amber-500/60 text-amber-400 ring-2 ring-amber-500/30 animate-pulse"
                       : "bg-[#0ea5e9]/25 border-[#0ea5e9]/60 text-[#38bdf8] ring-2 ring-[#0ea5e9]/30"
@@ -1274,7 +1270,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                 <button
                   onClick={handleStop}
                   disabled={!currentChannel}
-                  className="p-2 rounded-xl hover:bg-[#ef4444]/25 hover:border-[#ef4444]/50 text-[#ef4444] transition-colors disabled:opacity-30 border border-transparent"
+                  className="p-2 rounded-xl hover:bg-[#ef4444]/25 hover:border-[#ef4444]/50 text-[#ef4444] transition-colors disabled:opacity-30 border border-transparent flex-shrink-0"
                   title="Parar Reprodução (S)"
                   aria-label="Parar"
                 >
@@ -1285,7 +1281,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                 <button
                   onClick={handleNextChannel}
                   disabled={!currentChannel}
-                  className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors disabled:opacity-30"
+                  className="p-2 rounded-xl hover:bg-[#1a2333] text-[#cbd5e1] hover:text-white transition-colors disabled:opacity-30 flex-shrink-0"
                   title="Próximo Canal (PageDown / Seta Baixo)"
                   aria-label="Próximo Canal"
                 >
@@ -1297,7 +1293,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                 {/* Volume + Mute */}
                 <button
                   onClick={handleToggleMute}
-                  className={`p-2 rounded-xl border transition-all ${
+                  className={`p-2 rounded-xl border transition-all flex-shrink-0 ${
                     isMuted
                       ? "bg-red-500/25 border-red-500/60 text-red-400 ring-2 ring-red-500/30"
                       : "hover:bg-[#1a2333] border-transparent text-[#cbd5e1] hover:text-white"
@@ -1312,14 +1308,14 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                   )}
                 </button>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   <input
                     type="range"
                     min="0"
                     max="100"
                     value={isMuted ? 0 : volume}
                     onChange={(e) => handleVolumeChange(parseInt(e.target.value, 10))}
-                    className="w-16 accent-[#0ea5e9] cursor-pointer h-1.5 bg-[#1f293d] rounded-lg"
+                    className="w-14 2xl:w-16 accent-[#0ea5e9] cursor-pointer h-1.5 bg-[#1f293d] rounded-lg"
                     aria-label="Volume"
                   />
                   <span className="text-[10px] font-mono font-bold text-[#8798ae] w-7 text-right select-none">
@@ -1332,7 +1328,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                 {/* Proporção de Tela (Aspect Ratio) */}
                 <button
                   onClick={handleCycleAspectRatio}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#0ea5e9]/15 border border-[#0ea5e9]/50 hover:bg-[#0ea5e9]/25 text-xs font-semibold text-[#38bdf8] transition-all"
+                  className="flex items-center gap-1 px-2 py-1.5 2xl:px-2.5 rounded-xl bg-[#0ea5e9]/15 border border-[#0ea5e9]/50 hover:bg-[#0ea5e9]/25 text-xs font-semibold text-[#38bdf8] transition-all flex-shrink-0"
                   title="Alternar Proporção de Tela (Atalho: A)"
                   aria-label="Proporção de Tela"
                 >
@@ -1343,7 +1339,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                 {/* Trilhas de Áudio */}
                 <button
                   onClick={handleCycleAudio}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#0ea5e9]/15 border border-[#0ea5e9]/50 hover:bg-[#0ea5e9]/25 text-xs font-semibold text-[#38bdf8] transition-all"
+                  className="flex items-center gap-1 px-2 py-1.5 2xl:px-2.5 rounded-xl bg-[#0ea5e9]/15 border border-[#0ea5e9]/50 hover:bg-[#0ea5e9]/25 text-xs font-semibold text-[#38bdf8] transition-all flex-shrink-0"
                   title="Alternar Faixa de Áudio"
                   aria-label="Trilha de Áudio"
                 >
@@ -1354,7 +1350,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                 {/* Legendas */}
                 <button
                   onClick={handleCycleSubtitles}
-                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-1 px-2 py-1.5 2xl:px-2.5 rounded-xl border text-xs font-semibold transition-all flex-shrink-0 ${
                     subtitleTrack !== "SUB" && subtitleTrack !== "Desativada"
                       ? "bg-[#10b981]/25 border-[#10b981]/60 text-[#10b981] ring-2 ring-[#10b981]/30"
                       : "border-[#273343] text-[#cbd5e1] hover:text-[#38bdf8]"
@@ -1371,7 +1367,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
                 {/* Fullscreen */}
                 <button
                   onClick={handleToggleFullscreen}
-                  className="p-2 rounded-xl hover:bg-[#1a2333] border border-transparent text-[#cbd5e1] hover:text-white transition-colors"
+                  className="p-2 rounded-xl hover:bg-[#1a2333] border border-transparent text-[#cbd5e1] hover:text-white transition-colors flex-shrink-0"
                   title="Tela Cheia (F11 / F / Duplo Clique)"
                   aria-label="Tela Cheia"
                 >
