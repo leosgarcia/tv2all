@@ -95,7 +95,7 @@ npm run tauri:dev
 
 ## 4. Testes Automatizados
 
-Para rodar a suíte completa de testes (141 testes) a partir da raiz:
+Para rodar a suíte completa de testes a partir da raiz:
 
 ```powershell
 python -m pytest -v

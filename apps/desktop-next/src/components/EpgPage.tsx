@@ -23,15 +23,14 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  fetchProfiles,
   fetchCatalog,
   fetchShortEpg,
   buildCatchupUrl,
   syncEpg,
-  getPlaybackTarget,
 } from "../api";
-import { SourceProfile, Channel, EpgProgram } from "../types";
+import { Channel, EpgProgram } from "../types";
 import { ChannelLogo } from "./ChannelLogo";
+import { playResolvedStream, safePlaybackErrorMessage } from "../playback";
 
 import { useProfile } from "../ProfileContext";
 
@@ -162,9 +161,10 @@ export function EpgPage({ onNavigateSettings }: EpgPageProps) {
     if (!channel.streamUrl && !channel.url) return;
     try {
       showFeedback(`Sintonizando ${channel.name} Ao Vivo...`);
-      const target = await getPlaybackTarget(channel.streamUrl || channel.url!);
-      await invoke("player_load", { url: target.playbackUrl });
-      await invoke("player_play");
+      const target = await playResolvedStream({
+        channelId: channel.name || channel.id,
+        url: channel.streamUrl || channel.url!,
+      });
       setPlayingStream({
         title: channel.name,
         subtitle: "Transmissão Ao Vivo",
@@ -173,7 +173,7 @@ export function EpgPage({ onNavigateSettings }: EpgPageProps) {
       });
       setPlayerState("playing");
     } catch (err) {
-      console.error("Erro ao sintonizar:", err);
+      showFeedback(safePlaybackErrorMessage("Falha ao sintonizar canal."));
     }
   }
 
@@ -187,9 +187,10 @@ export function EpgPage({ onNavigateSettings }: EpgPageProps) {
         program.start,
         7200
       );
-      const target = await getPlaybackTarget(catchupUrl);
-      await invoke("player_load", { url: target.playbackUrl });
-      await invoke("player_play");
+      const target = await playResolvedStream({
+        channelId: `${channel.name || channel.id}:catchup`,
+        url: catchupUrl,
+      });
       setPlayingStream({
         title: channel.name,
         subtitle: `Replay: ${program.title} (${program.start.slice(11, 16)} - ${program.stop.slice(11, 16)})`,

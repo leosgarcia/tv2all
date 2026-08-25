@@ -9,6 +9,20 @@ e este projeto adere ao versionamento semântico conceitual para suas entregas e
 
 ## [Unreleased]
 
+### Saneamento documental do desktop-next
+- **Indice canonico criado**: `apps/desktop-next/docs/README.md` agora separa documentos vivos de historico arquivado e define precedencia dos docs vivos.
+- **Relatorios historicos arquivados**: POCs, validacoes e relatorios de fase foram movidos para `apps/desktop-next/docs/archive/2026-08/`.
+- **Estado atual consolidado**: arquitetura, migracao e checklist passam a descrever Multiview como pool multi-slot de players nativos, sem tratar relatorios antigos como fonte principal.
+- **Regra documental**: relatorios de fase nao substituem documentos vivos; depois de consolidados, devem ser arquivados.
+
+### Correções Runtime e Paridade do desktop-next
+- **EPG e Multiview corrigidos**: removidas chamadas ao comando inexistente `player_load`; EPG/Catch-up usam `player_play` via helper compartilhado e Multiview usa comandos `multiview_player_*` com pool de players por slot.
+- **Backup desktop funcional**: exportação/importação agora usa diálogo nativo Tauri e envia `{ path }` ao backend FastAPI, mantendo senhas fora do arquivo exportado.
+- **Controle parental na TV Ao Vivo**: desbloqueio adulto explícito por PIN, estado temporário por sessão e ação para bloquear novamente.
+- **Reautenticação Xtream sob demanda**: resposta 401 do catálogo abre modal de senha protegido e recarrega catálogo após sucesso.
+- **User-Agent nas Configurações**: campo editável com restauração do padrão, validação local/backend e aplicação no libmpv em nova reprodução.
+- **Cobertura frontend mínima**: adicionado `npm run test:frontend` com Vitest para filtros de canais, backup/API, validação de User-Agent e contrato de playback.
+
 ### Padronização do Player no desktop-next
 - **Fluxo único de player para TV Ao Vivo, Filmes e Séries**: `useNativePlayerViewport` centraliza a geometria da child window nativa do libmpv, incluindo resize, DPI scaling, fullscreen e polling de estabilidade.
 - **OSD consistente em fullscreen**: controles aparecem por alguns segundos ao entrar em tela cheia ou interagir; por limitação de z-order Win32/WebView, o vídeo recua temporariamente enquanto o OSD está visível e volta a ocupar 100% da tela quando recolhe.

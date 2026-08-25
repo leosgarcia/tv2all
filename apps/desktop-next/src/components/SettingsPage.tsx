@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { SourceProfile, AppSettings, DnsTestResult } from "../types";
 import { useProfile } from "../ProfileContext";
+import { DEFAULT_USER_AGENT, validateUserAgent } from "../settingsValidation";
 import {
   fetchProfiles,
   createProfile,
@@ -23,6 +25,8 @@ export function SettingsPage() {
   const [profiles, setProfiles] = useState<SourceProfile[]>([]);
   const [settings, setSettings] = useState<AppSettings>({});
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [backupStatus, setBackupStatus] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
 
   // DNS Test
   const [testHost, setTestHost] = useState("");
@@ -115,6 +119,12 @@ export function SettingsPage() {
 
   async function handleSaveSettings() {
     try {
+      const uaError = validateUserAgent(settings.user_agent || DEFAULT_USER_AGENT);
+      if (uaError) {
+        setSettingsError(uaError);
+        return;
+      }
+      setSettingsError(null);
       await updateSettings(settings);
       flashSaved();
     } catch (err) {
@@ -138,6 +148,44 @@ export function SettingsPage() {
   function flashSaved() {
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
+  }
+
+  async function handleExportBackup() {
+    try {
+      setBackupStatus(null);
+      const selected = await save({
+        defaultPath: "tv2all_backup.json",
+        filters: [{ name: "Backup TV2All", extensions: ["json"] }],
+      });
+      if (!selected) {
+        setBackupStatus({ type: "info", message: "Exportação cancelada." });
+        return;
+      }
+      await exportBackup(selected);
+      setBackupStatus({ type: "success", message: "Backup exportado com sucesso." });
+    } catch {
+      setBackupStatus({ type: "error", message: "Não foi possível exportar o backup." });
+    }
+  }
+
+  async function handleImportBackup() {
+    try {
+      setBackupStatus(null);
+      const selected = await open({
+        multiple: false,
+        filters: [{ name: "Backup TV2All", extensions: ["json"] }],
+      });
+      if (!selected || Array.isArray(selected)) {
+        setBackupStatus({ type: "info", message: "Importação cancelada." });
+        return;
+      }
+      await importBackup(selected);
+      await refreshProfiles();
+      await loadData();
+      setBackupStatus({ type: "success", message: "Backup importado com sucesso." });
+    } catch {
+      setBackupStatus({ type: "error", message: "Arquivo inválido, muito grande ou incompatível." });
+    }
   }
 
   return (
@@ -617,6 +665,40 @@ export function SettingsPage() {
                 className="w-full accent-[#0ea5e9] cursor-pointer"
               />
             </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[#cbd5e1] font-medium">User-Agent de reprodução</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettings({ ...settings, user_agent: DEFAULT_USER_AGENT });
+                    setSettingsError(null);
+                  }}
+                  className="text-[11px] text-[#38bdf8] hover:text-white"
+                >
+                  Restaurar padrão
+                </button>
+              </div>
+              <input
+                type="text"
+                value={settings.user_agent || DEFAULT_USER_AGENT}
+                onChange={(e) => {
+                  setSettings({ ...settings, user_agent: e.target.value });
+                  setSettingsError(null);
+                }}
+                className="w-full bg-[#080d18] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9] font-mono text-[11px]"
+              />
+              <span className="text-[10px] text-[#8798ae] mt-1 block">
+                Aplicado ao player nativo em cada nova reprodução. Use um valor curto e sem quebras de linha.
+              </span>
+            </div>
+
+            {settingsError && (
+              <div className="text-xs text-[#fca5a5] bg-[#ef4444]/10 border border-[#ef4444]/30 rounded-lg p-2">
+                {settingsError}
+              </div>
+            )}
           </div>
 
           <button
@@ -664,21 +746,33 @@ export function SettingsPage() {
             </p>
             <div className="flex gap-3">
               <button
-                onClick={async () => {
-                  const data = await exportBackup();
-                  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = "tv2all_backup.json";
-                  a.click();
-                }}
+                onClick={handleExportBackup}
                 className="flex-1 flex items-center justify-center gap-2 bg-[#1f293d] hover:bg-[#273343] text-white py-2.5 rounded-lg transition-colors font-medium"
               >
                 <Download className="w-4 h-4 text-[#38bdf8]" />
-                Exportar JSON
+                Exportar Backup
+              </button>
+              <button
+                onClick={handleImportBackup}
+                className="flex-1 flex items-center justify-center gap-2 bg-[#1f293d] hover:bg-[#273343] text-white py-2.5 rounded-lg transition-colors font-medium"
+              >
+                <Upload className="w-4 h-4 text-[#38bdf8]" />
+                Importar Backup
               </button>
             </div>
+            {backupStatus && (
+              <div
+                className={`p-2 rounded-lg border ${
+                  backupStatus.type === "success"
+                    ? "bg-[#10b981]/10 border-[#10b981]/30 text-[#58d38e]"
+                    : backupStatus.type === "error"
+                    ? "bg-[#ef4444]/10 border-[#ef4444]/30 text-[#fca5a5]"
+                    : "bg-[#0ea5e9]/10 border-[#0ea5e9]/30 text-[#38bdf8]"
+                }`}
+              >
+                {backupStatus.message}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -89,6 +89,17 @@ class CatchupPayload(BaseModel):
 class BackupPayload(BaseModel):
     path: str
 
+DEFAULT_USER_AGENT = "TV2All/2.4.0 (Windows; Desktop Player Pro)"
+
+
+def _sanitize_user_agent(value: Optional[str]) -> str:
+    raw = (value or DEFAULT_USER_AGENT).strip()
+    if "\r" in raw or "\n" in raw:
+        raise HTTPException(status_code=400, detail="User-Agent não pode conter quebras de linha")
+    if len(raw) < 8 or len(raw) > 200:
+        raise HTTPException(status_code=400, detail="User-Agent deve ter entre 8 e 200 caracteres")
+    return raw
+
 
 class ProgressHub:
     def __init__(self) -> None:
@@ -394,7 +405,8 @@ def reauthenticate_profile(profile_id: str, payload: ReauthPayload) -> dict[str,
         if profile.source_type == "xtream" and payload.remember_password:
             store = get_credential_store()
             if store.is_available():
-                store.save_secret(build_credential_target(profile.profile_id), payload.password)
+                if not store.save_secret(build_credential_target(profile.profile_id), payload.password):
+                    profile.remember_password = False
         source_store.update(index, profile)
         return {"ok": True}
     raise HTTPException(status_code=404, detail="Perfil não encontrado")
@@ -856,6 +868,8 @@ def update_app_settings(payload: SettingsPayload) -> dict[str, Any]:
         for s in data["dns_servers"]:
             if not is_valid_ip(s):
                 raise HTTPException(status_code=400, detail=f"Servidor DNS inválido: '{s}'. Use apenas IPs IPv4 ou IPv6.")
+    if "user_agent" in data and data["user_agent"] is not None:
+        data["user_agent"] = _sanitize_user_agent(data["user_agent"])
     curr.update({k: v for k, v in data.items() if v is not None})
     source_store.settings = curr
     source_store.save()
@@ -909,12 +923,14 @@ def get_playback_target(payload: PlaybackTargetPayload) -> dict[str, Any]:
     dns_mode = settings.get("dns_mode", "system")
     dns_servers = settings.get("dns_servers", [])
     allow_local = bool(settings.get("allow_local_network", False))
+    user_agent = _sanitize_user_agent(settings.get("user_agent"))
 
     if scheme == "https":
         return {
             "originalScheme": "https",
             "playbackUrl": raw_url,
             "logicalHost": host,
+            "userAgent": user_agent,
             "resolvedIp": None,
             "ipFamily": None,
             "dnsMode": dns_mode,
@@ -946,6 +962,7 @@ def get_playback_target(payload: PlaybackTargetPayload) -> dict[str, Any]:
                 "originalScheme": "http",
                 "playbackUrl": new_url,
                 "logicalHost": host,
+                "userAgent": user_agent,
                 "resolvedIp": masked_ip,
                 "ipFamily": res.get("ip_family"),
                 "dnsMode": dns_mode,
@@ -958,6 +975,7 @@ def get_playback_target(payload: PlaybackTargetPayload) -> dict[str, Any]:
                 "originalScheme": "http",
                 "playbackUrl": raw_url,
                 "logicalHost": host,
+                "userAgent": user_agent,
                 "resolvedIp": None,
                 "ipFamily": None,
                 "dnsMode": dns_mode,
@@ -970,6 +988,7 @@ def get_playback_target(payload: PlaybackTargetPayload) -> dict[str, Any]:
         "originalScheme": "http",
         "playbackUrl": raw_url,
         "logicalHost": host,
+        "userAgent": user_agent,
         "resolvedIp": None,
         "ipFamily": None,
         "dnsMode": "system",

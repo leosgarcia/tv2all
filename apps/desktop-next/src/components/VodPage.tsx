@@ -31,7 +31,6 @@ import {
   fetchProfiles,
   fetchCatalog,
   fetchSeriesDetail,
-  getPlaybackTarget,
 } from "../api";
 import {
   SourceProfile,
@@ -41,6 +40,7 @@ import {
 } from "../types";
 import { useNativePlayerViewport } from "../hooks/useNativePlayerViewport";
 import { useProfile } from "../ProfileContext";
+import { playResolvedStream } from "../playback";
 
 interface VodPageProps {
   type?: "movies" | "series";
@@ -242,12 +242,7 @@ export function VodPage({ type: initialType = "movies", onNavigateSettings }: Vo
       showFeedback(`Iniciando ${title}...`);
       await waitForPlayerLayout();
 
-      const target = await getPlaybackTarget(item.direct_source);
-      await invoke("player_play", {
-        channelId: itemId,
-        url: target.playbackUrl,
-        httpHost: target.customDnsApplied ? target.logicalHost : undefined,
-      });
+      const target = await playResolvedStream({ channelId: itemId, url: item.direct_source });
       setPlayingVod({
         title,
         url: target.playbackUrl,
@@ -280,12 +275,7 @@ export function VodPage({ type: initialType = "movies", onNavigateSettings }: Vo
       showFeedback(`Iniciando S${ep.season_num || selectedSeason}E${ep.episode_num}: ${epTitle}...`);
       await waitForPlayerLayout();
 
-      const target = await getPlaybackTarget(ep.direct_source);
-      await invoke("player_play", {
-        channelId: itemId,
-        url: target.playbackUrl,
-        httpHost: target.customDnsApplied ? target.logicalHost : undefined,
-      });
+      const target = await playResolvedStream({ channelId: itemId, url: ep.direct_source });
       setPlayingVod({
         title: seriesName,
         url: target.playbackUrl,

@@ -1,39 +1,41 @@
-# Documentação do Desktop Next
+# Documentacao do Desktop Next
 
-Esta pasta mistura documentos vivos de arquitetura/produto e relatórios históricos de validação. Para evitar leitura incorreta, use esta ordem:
+Este e o indice canonico da documentacao do `apps/desktop-next`.
+
+Quando houver divergencia, os documentos vivos abaixo prevalecem sobre relatorios historicos, relatorios de fase, POCs e checklists antigos. Relatorios de fase registram uma fotografia temporal; nao devem ser usados como fonte principal depois que o conteudo for consolidado nos docs vivos.
 
 ## Documentos Vivos
 
-- `MIGRATION.md`: histórico e estado real da migração Qt -> Tauri/React/libmpv.
-- `architecture.md`: arquitetura atual do frontend, backend local, player nativo e ciclo de vida do overlay.
-- `design-system.md`: padrão visual, componentes e comportamento de player aprovado.
-- `parity-checklist.md`: checklist de paridade funcional contra o app legado.
-- `LEGAL_DISCLAIMER.md`: termo de responsabilidade usado na aba Disclaimer.
+- `architecture.md`: contrato tecnico atual do app Tauri/Rust, React/TypeScript, FastAPI local e libmpv nativo.
+- `MIGRATION.md`: historico da migracao Qt -> Tauri/React/libmpv e estado real de convivencia com o legado.
+- `parity-checklist.md`: status de paridade contra o legado, separando implementacao tecnica de validacao manual.
+- `design-system.md`: padroes visuais, componentes e comportamento de player.
+- `LEGAL_DISCLAIMER.md`: termo de responsabilidade usado na aplicacao.
 
-Esses arquivos devem ser mantidos atualizados a cada mudança relevante.
+## Historico Arquivado
 
-## Relatórios Históricos
+Relatorios historicos ficam em `archive/2026-08/`. Eles preservam evidencias e decisoes antigas, mas nao substituem os documentos vivos.
 
-Os arquivos abaixo registram validações ou entregas pontuais. Eles não substituem os documentos vivos quando houver divergência de status:
+Arquivos arquivados nesta rodada:
 
-- `native-player-poc.md`
-- `native-player-validation-report.md`
-- `live-tv-validation.md`
-- `live-tv-ui-validation.md`
-- `live-tv-runtime-diagnostics-report.md`
-- `live-tv-categories-logos-sidebar-report.md`
-- `dns-connectivity-implementation-report.md`
-- `dns-connectivity-validation.md`
+- `archive/2026-08/native-player-poc.md`
+- `archive/2026-08/native-player-validation-report.md`
+- `archive/2026-08/live-tv-validation.md`
+- `archive/2026-08/live-tv-runtime-diagnostics-report.md`
+- `archive/2026-08/live-tv-categories-logos-sidebar-report.md`
+- `archive/2026-08/live-tv-ui-validation.md`
+- `archive/2026-08/dns-connectivity-implementation-report.md`
+- `archive/2026-08/dns-connectivity-validation.md`
+- `archive/2026-08/phase-next-runtime-fixes-report.md`
 
-## Auditoria de 2026-08-25
+## Regra Para Novos Relatorios
 
-Auditoria realizada contra o código atual em `apps/desktop-next`:
+Novos relatorios devem ser temporarios e objetivos. Depois que a informacao for aceita, consolide o estado atual nos documentos vivos e mova o relatorio para `archive/<ano-mes>/`.
 
-- `App.tsx` centraliza a troca de seção e para o player nativo antes de navegar.
-- `LiveTvPage.tsx` e `VodPage.tsx` usam `useNativePlayerViewport`.
-- `native_player.rs` protege a visibilidade do HWND com `video_visible_allowed`.
-- `Titlebar.tsx` usa `startDragging()` explícito para mover a janela frameless entre monitores.
-- O backend local expõe API em `127.0.0.1:8765` e possui 10 testes específicos em `backend/tests/test_dns_connectivity.py`.
-- A reprodução real em TV Ao Vivo e Filmes/VOD foi validada manualmente no app principal durante desenvolvimento local.
+Nao crie um novo relatorio para substituir `architecture.md`, `MIGRATION.md` ou `parity-checklist.md`.
 
-Qualquer novo documento deve indicar se é documentação viva ou relatório histórico.
+## Escopo Dos Docs
+
+- `docs/ARCHITECTURE.md` na raiz descreve o monorepo, o legado Qt, o checker e as fronteiras gerais.
+- `apps/desktop-next/docs/architecture.md` descreve o contrato atual do app Tauri.
+- `apps/desktop-next/README.md` e o ponto de entrada operacional do Desktop Next e deve apontar para este indice.

@@ -1,15 +1,16 @@
 # TV2All — Arquitetura de Software e Guia de Design
 
-Este documento é a **fonte única de verdade** sobre a arquitetura técnica, divisão de responsabilidades, fluxo de dados, matriz de componentes e decisões de design do projeto **TV2All**.
+Este documento descreve a arquitetura do monorepo TV2All: legado Qt, Desktop Next, checker CLI e módulos compartilhados. O contrato detalhado do app Tauri fica em `apps/desktop-next/docs/architecture.md`.
 
 ---
 
 ## 1. Visão Geral da Arquitetura
 
-O projeto organiza-se em torno de duas frentes de execução:
+O projeto organiza-se em torno de tres frentes de execução:
 
 1. **Camada de Aplicação Desktop GUI (`TV2All Player Pro`)**: Aplicação gráfica orientada a eventos construída em **PySide6 (Qt6)** com renderização e decodificação de vídeo acelerada por hardware via **libmpv** (ctypes).
-2. **Camada de Diagnóstico & Auditoria CLI (`IPTV Diagnostic Checker`)**: Utilitário em linha de comando independente para validação de endpoints, resolução DNS, integridade TCP e conformidade de protocolos de streaming.
+2. **Desktop Next (`apps/desktop-next`)**: App principal em evolucao em Tauri/Rust + React/TypeScript, FastAPI local e libmpv nativo. Consulte `apps/desktop-next/docs/architecture.md` para o contrato atual.
+3. **Camada de Diagnóstico & Auditoria CLI (`IPTV Diagnostic Checker`)**: Utilitário em linha de comando independente para validação de endpoints, resolução DNS, integridade TCP e conformidade de protocolos de streaming.
 
 ```
 c:/projetos/iptv/

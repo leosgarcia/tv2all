@@ -10,6 +10,25 @@ const profilesCache = new Map<string, SourceProfile[]>();
 const catalogCache = new Map<string, { status: string; channels: Channel[]; categories: Category[]; movies?: VodItem[]; series?: VodItem[]; stale?: boolean; error?: string }>();
 const seriesDetailCache = new Map<string, import("./types").SeriesDetailData>();
 
+export class AuthRequiredError extends Error {
+  constructor(message = "Autenticação da fonte necessária") {
+    super(message);
+    this.name = "AuthRequiredError";
+  }
+}
+
+function catalogCacheKey(profileId: string, forceRefresh: boolean, parentalUnlocked: boolean): string {
+  return `${profileId}:${forceRefresh ? "force" : "cached"}:${parentalUnlocked ? "unlocked" : "locked"}`;
+}
+
+function clearCatalogCache(profileId: string) {
+  for (const key of Array.from(catalogCache.keys())) {
+    if (key.startsWith(`${profileId}:`)) {
+      catalogCache.delete(key);
+    }
+  }
+}
+
 export async function fetchHealth(): Promise<{ status: string }> {
   const res = await fetch(`${API_BASE}/health`);
   return res.json();
@@ -45,19 +64,31 @@ export async function updateProfile(profileId: string, payload: Partial<SourcePr
     throw new Error(err.detail || `Falha ao atualizar fonte (${res.status})`);
   }
   profilesCache.delete("profiles");
-  catalogCache.delete(`${profileId}:false`);
-  catalogCache.delete(`${profileId}:true`);
+  clearCatalogCache(profileId);
   return res.json();
 }
 
 export async function deleteProfile(profileId: string): Promise<void> {
   await fetch(`${API_BASE}/profiles/${profileId}`, { method: "DELETE" });
   profilesCache.delete("profiles");
-  catalogCache.delete(`${profileId}:false`);
-  catalogCache.delete(`${profileId}:true`);
+  clearCatalogCache(profileId);
 }
 
-export async function fetchCatalog(profileId: string, forceRefresh = false): Promise<{
+export async function reauthenticateProfile(profileId: string, password: string, rememberPassword = false): Promise<{ ok: boolean }> {
+  const res = await fetch(`${API_BASE}/profiles/${profileId}/reauth`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password, remember_password: rememberPassword }),
+  });
+  if (!res.ok) {
+    throw new Error("Falha ao reautenticar a fonte");
+  }
+  profilesCache.delete("profiles");
+  clearCatalogCache(profileId);
+  return res.json();
+}
+
+export async function fetchCatalog(profileId: string, forceRefresh = false, parentalUnlocked = false): Promise<{
   status: string;
   channels: Channel[];
   categories: Category[];
@@ -66,12 +97,19 @@ export async function fetchCatalog(profileId: string, forceRefresh = false): Pro
   stale?: boolean;
   error?: string;
 }> {
-  const cacheKey = `${profileId}:${forceRefresh ? "true" : "false"}`;
+  const cacheKey = catalogCacheKey(profileId, forceRefresh, parentalUnlocked);
   const cached = catalogCache.get(cacheKey);
   if (cached && !forceRefresh) return cached;
-  const res = await fetch(`${API_BASE}/catalog/${profileId}?force_refresh=${forceRefresh}`);
+  const params = new URLSearchParams({
+    force_refresh: String(forceRefresh),
+    parental_unlocked: String(parentalUnlocked),
+  });
+  const res = await fetch(`${API_BASE}/catalog/${profileId}?${params.toString()}`);
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+    if (res.status === 401) {
+      throw new AuthRequiredError();
+    }
+    const err = await res.json().catch(() => ({ detail: "Falha ao carregar catálogo" }));
     throw new Error(err.detail || `Falha ao carregar catálogo (${res.status})`);
   }
   const data = await res.json();
@@ -180,7 +218,7 @@ export async function fetchShortEpg(profileId: string, streamId: string): Promis
   return data.programs || [];
 }
 
-export async function setParentalPin(pin: string): Promise<{ success: boolean }> {
+export async function setParentalPin(pin: string): Promise<{ ok: boolean }> {
   const res = await fetch(`${API_BASE}/parental/pin`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -189,7 +227,7 @@ export async function setParentalPin(pin: string): Promise<{ success: boolean }>
   return res.json();
 }
 
-export async function verifyParentalPin(pin: string): Promise<{ valid: boolean }> {
+export async function verifyParentalPin(pin: string): Promise<{ ok: boolean }> {
   const res = await fetch(`${API_BASE}/parental/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -198,17 +236,29 @@ export async function verifyParentalPin(pin: string): Promise<{ valid: boolean }
   return res.json();
 }
 
-export async function exportBackup(): Promise<any> {
-  const res = await fetch(`${API_BASE}/backup/export`, { method: "POST" });
+export async function exportBackup(path: string): Promise<{ ok: boolean }> {
+  const res = await fetch(`${API_BASE}/backup/export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) {
+    throw new Error("Falha ao exportar backup");
+  }
   return res.json();
 }
 
-export async function importBackup(data: any): Promise<{ profiles_imported: number }> {
+export async function importBackup(path: string): Promise<{ ok: boolean }> {
   const res = await fetch(`${API_BASE}/backup/import`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
+    body: JSON.stringify({ path }),
   });
+  if (!res.ok) {
+    throw new Error("Arquivo de backup inválido ou incompatível");
+  }
+  profilesCache.delete("profiles");
+  catalogCache.clear();
   return res.json();
 }
 

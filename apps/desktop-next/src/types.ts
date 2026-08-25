@@ -51,6 +51,7 @@ export interface PlaybackTarget {
   originalScheme: "http" | "https";
   playbackUrl: string;
   logicalHost: string;
+  userAgent?: string | null;
   resolvedIp?: string | null;
   ipFamily?: string | null;
   dnsMode: "system" | "cloudflare" | "google" | "quad9" | "custom" | string;

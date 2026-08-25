@@ -25,7 +25,7 @@ Há dois fluxos separados:
 
 1. A migração começou por modernização visual: sair de Qt Widgets para uma shell Tauri com UI React.
 2. A validação técnica descartou `<video>` e confirmou que libmpv nativo continuaria sendo obrigatório.
-3. O POC documentado em `apps/desktop-next/docs/native-player-poc.md` definiu o modelo de overlay: child window Win32, `wid` do mpv e sincronização por `ResizeObserver`.
+3. O POC arquivado em `apps/desktop-next/docs/archive/2026-08/native-player-poc.md` definiu o modelo inicial de overlay: child window Win32, `wid` do mpv e sincronizacao por `ResizeObserver`.
 4. A primeira entrega de produto criou a base do app real: shell Tauri, design system, API FastAPI e tela TV Ao Vivo com categorias, busca, favoritos, lista de canais e comandos de player.
 5. Em seguida foram implementados comportamentos ao redor da TV Ao Vivo, como watchdog simulado, zapping numérico, OSD, controle parental e reautenticação.
 6. O ponto crítico descoberto depois foi que isso não provava reprodução real na aplicação principal. O POC tocava vídeo, mas o app de produto ainda tinha falhas na cadeia real: Configurações era placeholder, o WebView não acessava a API por CORS, o frontend não esperava o backend subir e o Rust procurava `libmpv-2.dll` em caminho incorreto no build empacotado.
@@ -33,6 +33,7 @@ Há dois fluxos separados:
 8. Em 2026-08-25 a reprodução real foi validada no app principal em TV Ao Vivo e em Filmes/VOD com fonte real. O fluxo de Filmes/Séries passou a montar primeiro a área de player e só depois chamar `player_play`, evitando travamento por geometria nativa ainda inexistente.
 9. Na mesma rodada, o projeto estabeleceu o padrão atual de player: TV Ao Vivo, Filmes e Séries compartilham `useNativePlayerViewport`, atalhos, fullscreen e OSD. Como a child window do libmpv fica acima da WebView no Windows, o OSD fullscreen usa inset temporário no retângulo do vídeo enquanto está visível; ao recolher, o vídeo volta para tela inteira.
 10. Também foi corrigido o ciclo de vida de navegação entre seções. Antes de trocar aba, o app para o player nativo e o Rust impede eventos atrasados do mpv de reexibirem o HWND. Isso eliminou a tela preta que ficava sobre Filmes/Séries/TV Ao Vivo após navegação.
+11. O Multiview recebeu correcao arquitetural para deixar de substituir um unico player: o Tauri agora mantem um pool de `NativePlayer` por slot, com comandos especificos para tocar, reposicionar, mutar/focar audio e limpar cada slot.
 
 ## O Que Não Muda
 
@@ -81,6 +82,7 @@ Funciona hoje no `desktop-next/`, confirmado contra o código:
 - `runtime/libmpv-2.dll` é resolvido pelo caminho correto do repositório quando presente.
 - Reprodução real validada no app principal para TV Ao Vivo e Filmes/VOD.
 - Filmes e Séries usam player nativo dedicado, mas com a mesma base operacional da TV Ao Vivo: `useNativePlayerViewport`, atalhos, fullscreen, OSD auto-hide e comandos Tauri comuns.
+- Multiview usa pool de players nativos por slot, com audio ativo controlado por slot e demais slots em mute.
 - Trocas de seção executam parada centralizada do player nativo antes de desmontar/montar telas.
 - `NativePlayer` bloqueia reexibição tardia do HWND depois de `player_stop`, evitando tela preta sobre outras seções.
 - Titlebar frameless usa `startDragging()` explícito, permitindo mover a janela entre monitores.
@@ -89,8 +91,8 @@ Não está validado como concluído:
 
 - Métrica real de zapping até primeiro frame. A medição atual mede retorno do comando `loadfile`, não evento de primeiro frame.
 - Watchdog por eventos reais do libmpv. A política está portada, mas a fonte de detecção ainda é simplificada/simulável.
-- Multiview com múltiplas instâncias libmpv sob WebView.
-- Paridade completa de Grade EPG/Catch-up, Configurações avançadas e Multiview ainda depende de validação manual final.
+- Validacao manual completa de Multiview multi-slot com diferentes fontes e transicoes de layout.
+- Paridade completa de Grade EPG/Catch-up e Configuracoes avancadas ainda depende de validacao manual final.
 
 ## Padrão Atual de Implementação
 
@@ -102,7 +104,8 @@ Este é o padrão de projeto aceito para novas telas com player:
 - Qualquer tela que monte player deve limpar `player_stop` no unmount.
 - Atalhos e comandos visuais devem ser consistentes entre TV Ao Vivo, Filmes e Séries.
 - Mudanças em `native_player.rs` precisam preservar a regra `video_visible_allowed`: eventos atrasados do mpv não podem reabrir o overlay depois de stop/navegação.
+- Multiview deve usar os comandos `multiview_player_*` e nao o player principal compartilhado.
 
 ## Regra de Convivência
 
-O app Qt legado continua sendo a versão estável/de produção até o `desktop-next` atingir paridade funcional completa e ser validado por uso real. Build passando, testes automatizados passando ou UI implementada não substituem validação manual com streams reais.
+O app Qt legado continua sendo referencia funcional e fallback historico. O `desktop-next` e o foco principal de evolucao, mas build passando, testes automatizados passando ou UI implementada nao substituem validacao manual com streams reais.

@@ -1,26 +1,61 @@
 # TV2All Desktop Next
 
-Migração paralela da camada de apresentação para Tauri + React + TypeScript + Tailwind, mantendo o app Python/Qt atual intacto até paridade completa.
+Desktop Next e o app principal em evolucao do TV2All. Ele usa Tauri 2 + Rust, React + TypeScript, FastAPI local e libmpv nativo.
 
-## Estado atual
+O app Qt legado continua como referencia funcional e fallback historico. Ele nao deve ser apagado nem ignorado, mas a evolucao de produto deve priorizar `apps/desktop-next`.
 
-- `src/`: shell React do produto, com sidebar Plex-like, TV Ao Vivo, Filmes, Séries, Grade EPG, Multiview e Configurações.
-- `src-tauri/`: shell Tauri com comandos IPC para libmpv.
-- `src-tauri/src/native_player.rs`: adaptador nativo que carrega `apps/legacy-qt/runtime/libmpv-2.dll` em desenvolvimento e chama a API C do libmpv por FFI dinâmica.
-- `backend/`: API local FastAPI para dados do núcleo Python. O Tauri inicia esse serviço automaticamente em `127.0.0.1:8765`.
-- `docs/native-player-poc.md`: protocolo de validação do risco técnico de overlay, resize, fullscreen e zapping.
-- `docs/parity-checklist.md`: checklist de paridade contra o legado.
-- `docs/architecture.md`: arquitetura atual do player nativo, API local, viewport compartilhado e ciclo de vida entre seções.
+Documentacao canonica: `apps/desktop-next/docs/README.md`.
 
-## Execução
+## Estrutura
+
+- `src/`: shell React com TV Ao Vivo, Filmes, Series, Grade EPG, Multiview e Configuracoes.
+- `src-tauri/`: shell Tauri, comandos IPC e bindings libmpv.
+- `src-tauri/src/native_player.rs`: adaptador nativo libmpv.
+- `backend/`: API local FastAPI para dados, perfis, catalogo, EPG, VOD, backup e settings.
+- `docs/`: documentacao viva e arquivo historico.
+
+## Comandos
+
+Instalar dependencias frontend:
 
 ```powershell
 cd C:\projetos\iptv\apps\desktop-next
 npm install
+```
+
+Rodar app em desenvolvimento:
+
+```powershell
 npm run tauri:dev
 ```
 
-O app sobe a API local automaticamente. Se quiser testar a API isolada:
+Build frontend:
+
+```powershell
+npm run build
+```
+
+Testes frontend:
+
+```powershell
+npm run test:frontend
+```
+
+Testes Python a partir da raiz do repo:
+
+```powershell
+cd C:\projetos\iptv
+python -m pytest -v
+```
+
+Checagem Rust/Tauri:
+
+```powershell
+cd C:\projetos\iptv\apps\desktop-next\src-tauri
+cargo check
+```
+
+API local isolada, quando necessario:
 
 ```powershell
 cd C:\projetos\iptv
@@ -29,16 +64,8 @@ python -m uvicorn tv2all_api:app --app-dir apps/desktop-next/backend --host 127.
 
 OpenAPI: `http://127.0.0.1:8765/docs`
 
-## Padrão de player
+## Player
 
-TV Ao Vivo, Filmes e Séries usam a mesma base operacional:
+TV Ao Vivo, Filmes, Series, EPG e Catch-up usam o player principal Tauri/libmpv. Multiview usa um pool separado de players nativos por slot, com foco de audio por slot e demais slots em mute.
 
-- `useNativePlayerViewport` para posicionamento do HWND/libmpv.
-- OSD com auto-hide em fullscreen.
-- Atalhos consistentes de mídia.
-- `player_stop` antes de trocar seções.
-- `NativePlayer.video_visible_allowed` para impedir overlay preto residual após navegação.
-
-## Regra de migração
-
-O app Qt em `src/iptv_player.py` continua sendo o produto funcional. Esta pasta só deve virar o app principal depois que a paridade funcional e o zapping forem validados.
+Antes de mudar arquitetura de player, leia `docs/architecture.md` e `docs/MIGRATION.md`.

@@ -4,9 +4,9 @@ Fonte: `docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md`, `src/iptv_player.py`, `s
 
 Status:
 
-- `[x]` implementado no `desktop-next`
-- `[v]` validado manualmente com sucesso no app real
-- `[~]` parcialmente implementado ou implementado sem validação manual completa
+- `[x]` implementado tecnicamente no `desktop-next`
+- `[v]` validado manualmente com sucesso no app real, com evidencia confiavel
+- `[~]` parcial ou implementado sem validacao manual completa
 - `[ ]` pendente
 - `[!]` risco/bloqueio técnico explícito
 
@@ -16,6 +16,10 @@ Nota de auditoria em 2026-08-25: O padrão de player foi unificado entre TV Ao V
 
 Nota de manutenção em 2026-08-25: A TV Ao Vivo recebeu correção definitiva no filtro de categorias compostas M3U (`;` e `/`), usando chave canônica compartilhada entre contagem e filtragem. A barra inferior do player foi ajustada para janela inicial não maximizada e fullscreen, evitando cortes nos controles. A sidebar passou a exibir apenas status discreto `Pronto` + `HW+`, mantendo detalhes técnicos no painel `Diag`.
 
+Nota de manutenção em 2026-08-25: EPG, Catch-up e fluxos de player foram alinhados aos comandos Tauri registrados e ao `/playback-target`. Backup do Next agora usa diálogo nativo Tauri para exportar/importar arquivo local pelo backend. A TV Ao Vivo ganhou desbloqueio parental explícito por PIN e modal de reautenticação Xtream sob demanda.
+
+Nota de manutenção em 2026-08-25: Multiview foi ajustado para arquitetura multi-slot com pool de `NativePlayer` por slot e comandos Tauri `multiview_player_*`. O status abaixo separa implementação técnica de validação manual completa.
+
 ## Núcleo de Reprodução
 
 - `[v]` libmpv nativo via Rust/Tauri, child window Win32 nativa sincronizada ao layout React com HWND_TOP e DPI scaling.
@@ -24,7 +28,7 @@ Nota de manutenção em 2026-08-25: A TV Ao Vivo recebeu correção definitiva n
 - `[v]` Troca de faixa de áudio (botão `ÁUDIO` e comando `player_cycle_audio`).
 - `[v]` Ciclo de legendas (botão `SUB` e comando `player_cycle_subtitle`).
 - `[v]` Loop de eventos libmpv em thread dedicada (`MPV_EVENT_FILE_LOADED`, `MPV_EVENT_PLAYBACK_RESTART`, `MPV_EVENT_END_FILE`, `MPV_EVENT_VIDEO_RECONFIG`).
-- `[v]` Medição de zapping com tempo real de carregamento e confirmação de primeiro frame.
+- `[~]` Medição de zapping: ainda precisa confirmar primeiro frame como métrica canônica, não apenas retorno de `loadfile`.
 - `[v]` Fullscreen com OSD auto-hide sincronizado. Por limitação de z-order Win32/WebView, controles usam inset temporário do vídeo enquanto visíveis.
 - `[v]` `useNativePlayerViewport` centraliza posicionamento do HWND para TV Ao Vivo, Filmes e Séries.
 - `[v]` Navegação entre seções para o player nativo antes de desmontar a tela, impedindo overlay preto residual.
@@ -42,8 +46,8 @@ Nota de manutenção em 2026-08-25: A TV Ao Vivo recebeu correção definitiva n
 - `[v]` Logos assíncronos com cache em disco, TLS estrito, deduplicação e fallback por iniciais/ícone.
 - `[v]` Sidebar primária recolhível com persistência em localStorage, tooltips nativos e a11y.
 - `[v]` Titlebar frameless com `startDragging()` explícito para mover a janela entre monitores.
-- `[~]` Bloqueio parental de canais/categorias adultos com validação de PIN no backend Python.
-- `[~]` Reautenticação sob demanda quando senha não foi salva. Modal implementado; cofre usa backend Python/Windows Credential Manager.
+- `[x]` Bloqueio parental de canais/categorias adultos com validação de PIN no backend Python e desbloqueio temporário por sessão na TV Ao Vivo.
+- `[x]` Reautenticação sob demanda quando senha Xtream não foi salva ou precisa ser informada novamente. Modal implementado; cofre usa backend Python/Windows Credential Manager quando disponível.
 - `[v]` Player embutido libmpv nativo: renderização com D3D11 e aceleração em hardware validada em execução real.
 - `[v]` Overlay de canal e barra OSD inferior com informações de canal, EPG e métricas de zapping.
 - `[v]` OSD translúcido com auto-hide, controles de mídia e feedback toast; em fullscreen, o vídeo recua temporariamente para manter controles visíveis/clicáveis, e a barra responsiva separa informações e controles quando a largura disponível é menor.
@@ -87,14 +91,16 @@ Nota de manutenção em 2026-08-25: A TV Ao Vivo recebeu correção definitiva n
 - `[v]` Busca e filtro por categorias de canais na grade EPG.
 - `[v]` Identificação visual de status (`AO VIVO AGORA`, `ENCERRADO / REPLAY`, `EM BREVE`).
 - `[v]` Reprodução de Catch-up (Replay) de programas passados suportados via `catchup_core.py`.
-- `[v]` Player de Catch-up/Replay integrado com controles nativos de mídia.
+- `[x]` Player de Catch-up/Replay integrado com controles nativos de mídia via `player_play`.
 
 ## Multiview
 
-- `[v]` Mosaico de 2 telas (`1x2`) e 4 telas (`2x2 Quad`).
-- `[v]` Seleção independente de canal por slot com modal de sintonização rápida.
-- `[v]` Foco de áudio ativo no slot selecionado (demais slots em mute) com indicador visual.
-- `[v]` Ejetar/Limpar canal individual por slot.
+- `[x]` Mosaico de 2 telas (`1x2`) e 4 telas (`2x2 Quad`) implementado na UI.
+- `[x]` Pool de players nativos por slot via comandos `multiview_player_*`.
+- `[x]` Seleção independente de canal por slot com modal de sintonização rápida.
+- `[x]` Foco de áudio ativo por slot, mantendo os demais em mute.
+- `[x]` Ejetar/Limpar canal individual por slot.
+- `[~]` Validação manual completa de Multiview multi-slot ainda precisa ser registrada com fonte real e troca entre layouts.
 
 ## Configurações
 
@@ -104,9 +110,9 @@ Nota de manutenção em 2026-08-25: A TV Ao Vivo recebeu correção definitiva n
 - `[v]` Aba Rede e Reprodução: Modos DNS (Sistema, Cloudflare 1.1.1.1, Google 8.8.8.8, Quad9 9.9.9.9, Personalizado).
 - `[v]` Aba Rede e Reprodução: Testador de resolução DNS em tempo real com família de IP mascarada.
 - `[v]` Aba Rede e Reprodução: Aceleração de hardware (`auto-safe`, `d3d11va`, `nvdec`, `no`).
-- `[v]` Aba Rede e Reprodução: Buffer de rede ajustável (2 a 60s) e User-Agent customizado.
+- `[x]` Aba Rede e Reprodução: Buffer de rede ajustável (2 a 60s) e User-Agent customizado.
 - `[v]` Aba Segurança e Backup: Definição de PIN parental (+18) com hash PBKDF2/SHA-256.
-- `[v]` Aba Segurança e Backup: Exportar backup JSON e importar com preservação de segurança.
+- `[x]` Aba Segurança e Backup: Exportar/importar backup por diálogo nativo e backend, com preservação de segurança.
 
 ## Segurança, Dados e Operações
 
@@ -119,5 +125,6 @@ Nota de manutenção em 2026-08-25: A TV Ao Vivo recebeu correção definitiva n
 - `[v]` Favoritos persistidos com chave de URL ofuscada (`redact_url`).
 - `[v]` Verificador CLI permanece funcional e separado.
 - `[x]` 10 testes unitários específicos do backend `apps/desktop-next/backend/tests/test_dns_connectivity.py` cobrem DNS customizado, bloqueio de IP privado, resolução literal, settings e `playback-target`.
+- `[x]` Cobertura frontend mínima via Vitest cobre filtro de categorias/favoritos, validação de User-Agent, payload de backup, resposta de reautenticação e contrato `player_play`.
 
 Uma tela só pode ser marcada como pronta quando todos os itens dela estiverem `[x]` ou houver `[!]` aceito explicitamente com plano técnico/documentação.

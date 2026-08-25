@@ -2,10 +2,21 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Channel, Category, SourceProfile, PlaybackTarget } from "../types";
-import { fetchProfiles, fetchCatalog, fetchFavorites, toggleFavorite, fetchShortEpg, getPlaybackTarget } from "../api";
+import { Channel, PlaybackTarget } from "../types";
+import {
+  AuthRequiredError,
+  fetchCatalog,
+  fetchFavorites,
+  fetchSettings,
+  reauthenticateProfile,
+  toggleFavorite,
+  fetchShortEpg,
+  verifyParentalPin,
+} from "../api";
 import { ChannelLogo } from "./ChannelLogo";
 import { useNativePlayerViewport } from "../hooks/useNativePlayerViewport";
+import { playResolvedStream, safePlaybackErrorMessage } from "../playback";
+import { categoryKey, computeCategories, filterChannels } from "../channelFilters";
 import {
   Play,
   Pause,
@@ -23,6 +34,9 @@ import {
   RefreshCw,
   SlidersHorizontal,
   AlertTriangle,
+  ShieldAlert,
+  Lock,
+  Unlock,
   Loader2,
   Activity,
   X,
@@ -72,27 +86,6 @@ interface LiveTvPageProps {
   onNavigateSettings?: () => void;
 }
 
-const UNCATEGORIZED_LABEL = "Sem categoria";
-const CATEGORY_SPLIT_PATTERN = /[;/]/;
-
-function cleanCategoryLabel(value: string | null | undefined): string {
-  const normalized = String(value || "").normalize("NFKC").trim().replace(/\s+/g, " ");
-  return normalized || UNCATEGORIZED_LABEL;
-}
-
-function categoryKey(value: string): string {
-  return cleanCategoryLabel(value).toLocaleLowerCase("pt-BR");
-}
-
-function channelCategoryParts(group: string | null | undefined): Array<{ name: string; key: string }> {
-  const cleaned = cleanCategoryLabel(group);
-  return cleaned
-    .split(CATEGORY_SPLIT_PATTERN)
-    .map(cleanCategoryLabel)
-    .filter(Boolean)
-    .map((name) => ({ name, key: categoryKey(name) }));
-}
-
 export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
   const { activeProfileId, activeProfile, profiles, loading: loadingProfile } = useProfile();
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -112,6 +105,16 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
   const [osdVisible, setOsdVisible] = useState<boolean>(true);
   const [loadingCatalog, setLoadingCatalog] = useState<boolean>(false);
   const [catalogStale, setCatalogStale] = useState<{ stale: boolean; error?: string }>({ stale: false });
+  const [parentalUnlocked, setParentalUnlocked] = useState<boolean>(false);
+  const [hasParentalPin, setHasParentalPin] = useState<boolean>(false);
+  const [showParentalModal, setShowParentalModal] = useState<boolean>(false);
+  const [parentalPin, setParentalPin] = useState<string>("");
+  const [parentalError, setParentalError] = useState<string | null>(null);
+  const [reauthOpen, setReauthOpen] = useState<boolean>(false);
+  const [reauthPassword, setReauthPassword] = useState<string>("");
+  const [reauthRemember, setReauthRemember] = useState<boolean>(false);
+  const [reauthError, setReauthError] = useState<string | null>(null);
+  const [pendingCatalogForce, setPendingCatalogForce] = useState<boolean>(false);
 
   // Modo Tela Cheia Real
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -206,7 +209,9 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
       try {
         invoke("player_create").catch(() => {});
         const favs = await fetchFavorites();
+        const settings = await fetchSettings();
         setFavorites(new Set(favs));
+        setHasParentalPin(Boolean(settings.parental_pin_hash));
       } catch (err) {
         console.error("Erro ao inicializar favoritos:", err);
       }
@@ -224,7 +229,8 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
     if (activeProfileId) {
       setCurrentChannel(null);
       setSelectedCategory("all");
-      loadChannelCatalog(activeProfileId);
+      setParentalUnlocked(false);
+      loadChannelCatalog(activeProfileId, false, false);
     } else {
       setChannels([]);
       setCurrentChannel(null);
@@ -233,18 +239,23 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
 
 
   // 4. Carrega catálogo da fonte
-  async function loadChannelCatalog(profId: string, force = false) {
+  async function loadChannelCatalog(profId: string, force = false, unlocked = parentalUnlocked) {
     if (!profId) return;
     setLoadingCatalog(true);
     setCatalogStale({ stale: false });
     try {
-      const data = await fetchCatalog(profId, force);
+      const data = await fetchCatalog(profId, force, unlocked);
       setChannels(data.channels || []);
       if (data.stale) {
         setCatalogStale({ stale: true, error: data.error });
       }
     } catch (err) {
-      console.error("Erro ao carregar catálogo:", err);
+      if (err instanceof AuthRequiredError && activeProfile?.source_type === "xtream") {
+        setPendingCatalogForce(force);
+        setReauthOpen(true);
+      } else {
+        setCatalogStale({ stale: true, error: "Falha ao carregar catálogo" });
+      }
     } finally {
       setLoadingCatalog(false);
     }
@@ -252,23 +263,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
 
   // 5. Categorias computadas em tempo real (com suporte a categorias compostas "A;B" ou "A/B")
   const computedCategories = useMemo(() => {
-    const countsMap = new Map<string, { name: string; count: number }>();
-
-    channels.forEach((ch) => {
-      if (ch.visible === false) return;
-      channelCategoryParts(ch.group).forEach((cat) => {
-        const current = countsMap.get(cat.key);
-        if (current) {
-          current.count += 1;
-        } else {
-          countsMap.set(cat.key, { name: cat.name, count: 1 });
-        }
-      });
-    });
-
-    return Array.from(countsMap.values())
-      .filter((cat) => cat.count > 0)
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    return computeCategories(channels);
   }, [channels]);
 
   const favoriteCount = useMemo(() => {
@@ -277,26 +272,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
 
   // 6. Filtro combinado de canais por categoria e busca
   const filteredChannels = useMemo(() => {
-    const query = searchQuery.trim().toLocaleLowerCase("pt-BR");
-
-    return channels.filter((ch) => {
-      if (ch.visible === false) return false;
-
-      const chUrl = ch.streamUrl || ch.url || "";
-      const isFav = favorites.has(chUrl);
-
-      let matchesCategory = false;
-      if (selectedCategory === "all") {
-        matchesCategory = true;
-      } else if (selectedCategory === "favorites") {
-        matchesCategory = isFav;
-      } else {
-        matchesCategory = channelCategoryParts(ch.group).some((cat) => cat.key === selectedCategory);
-      }
-
-      const matchesSearch = query === "" || ch.name.toLocaleLowerCase("pt-BR").includes(query);
-      return matchesCategory && matchesSearch;
-    });
+    return filterChannels(channels, selectedCategory, searchQuery, favorites);
   }, [channels, selectedCategory, searchQuery, favorites]);
 
 
@@ -323,14 +299,11 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
     triggerOsd();
 
     try {
-      const target = await getPlaybackTarget(playUrl);
-      setPlaybackTarget(target);
-
-      await invoke("player_play", {
+      const target = await playResolvedStream({
         channelId: ch.name || ch.id,
-        url: target.playbackUrl,
-        httpHost: target.customDnsApplied ? target.logicalHost : undefined,
+        url: playUrl,
       });
+      setPlaybackTarget(target);
 
       if (activeProfileId && ch.epg_id) {
         fetchShortEpg(activeProfileId, ch.epg_id).then((progs) => {
@@ -347,7 +320,53 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
 
     } catch (err: any) {
       setPlayerState("error");
-      setPlayerErrorMessage(String(err) || "Falha ao iniciar reprodução.");
+      setPlayerErrorMessage(safePlaybackErrorMessage("Falha ao iniciar reprodução."));
+    }
+  }
+
+  async function handleUnlockParental(e: React.FormEvent) {
+    e.preventDefault();
+    if (!hasParentalPin) {
+      setParentalError("Configure um PIN em Configurações > Segurança antes de desbloquear.");
+      return;
+    }
+    try {
+      const result = await verifyParentalPin(parentalPin);
+      if (!result.ok) {
+        setParentalError("PIN incorreto.");
+        return;
+      }
+      setParentalUnlocked(true);
+      setShowParentalModal(false);
+      setParentalPin("");
+      setParentalError(null);
+      if (activeProfileId) {
+        await loadChannelCatalog(activeProfileId, false, true);
+      }
+    } catch {
+      setParentalError("Não foi possível validar o PIN.");
+    }
+  }
+
+  async function handleRelockParental() {
+    setParentalUnlocked(false);
+    setSelectedCategory("all");
+    if (activeProfileId) {
+      await loadChannelCatalog(activeProfileId, false, false);
+    }
+  }
+
+  async function handleSubmitReauth(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeProfileId || !reauthPassword.trim()) return;
+    try {
+      setReauthError(null);
+      await reauthenticateProfile(activeProfileId, reauthPassword, reauthRemember);
+      setReauthPassword("");
+      setReauthOpen(false);
+      await loadChannelCatalog(activeProfileId, pendingCatalogForce, parentalUnlocked);
+    } catch {
+      setReauthError("Senha inválida ou fonte indisponível.");
     }
   }
 
@@ -818,7 +837,7 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
             Exibindo canais do último cache salvo.
           </span>
           <button
-            onClick={() => activeProfileId && loadChannelCatalog(activeProfileId, true)}
+            onClick={() => activeProfileId && loadChannelCatalog(activeProfileId, true, parentalUnlocked)}
             className="flex-shrink-0 px-2 py-0.5 rounded bg-amber-700/50 hover:bg-amber-600/60 text-amber-200 transition-colors"
           >
             Tentar novamente
@@ -834,8 +853,8 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#0ea5e9]" />
               Categorias
             </span>
-            <button
-              onClick={() => activeProfileId && loadChannelCatalog(activeProfileId, true)}
+          <button
+            onClick={() => activeProfileId && loadChannelCatalog(activeProfileId, true, parentalUnlocked)}
               className="p-1 rounded hover:bg-[#111827] text-[#8798ae] hover:text-[#38bdf8] transition-colors"
               title="Atualizar lista da fonte"
               aria-label="Atualizar categorias e canais"
@@ -874,6 +893,20 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
               </span>
               <span className="text-[10px] px-1.5 py-0.5 bg-[#111827] rounded-md text-[#8798ae] font-mono flex-shrink-0">
                 {favorites.size}
+              </span>
+            </button>
+
+            <button
+              onClick={parentalUnlocked ? handleRelockParental : () => setShowParentalModal(true)}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all ${
+                parentalUnlocked
+                  ? "bg-[#10b981]/15 text-[#58d38e] border border-[#10b981]/35"
+                  : "text-[#8798ae] hover:bg-[#111827] hover:text-[#ebf4ff] border border-transparent"
+              }`}
+            >
+              <span className="flex items-center gap-1.5 truncate pr-2">
+                {parentalUnlocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                {parentalUnlocked ? "Bloquear adulto" : "Desbloquear +18"}
               </span>
             </button>
 
@@ -990,6 +1023,111 @@ export function LiveTvPage({ onNavigateSettings }: LiveTvPageProps) {
             <Activity className="w-3.5 h-3.5" />
             <span>Diag</span>
           </button>
+
+          {showParentalModal && (
+            <div className="absolute inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <form
+                onSubmit={handleUnlockParental}
+                className="w-full max-w-sm bg-[#080d18] border border-[#273343] rounded-2xl p-5 shadow-2xl space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-sm font-bold text-white">
+                    <Lock className="w-4 h-4 text-[#0ea5e9]" />
+                    Desbloquear conteúdo adulto
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowParentalModal(false);
+                      setParentalPin("");
+                      setParentalError(null);
+                    }}
+                    className="p-1 rounded-lg text-[#8798ae] hover:bg-[#111827] hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-xs text-[#8798ae]">
+                  O desbloqueio vale apenas durante esta sessão. Use o botão de bloqueio para ocultar novamente.
+                </p>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={12}
+                  value={parentalPin}
+                  onChange={(e) => {
+                    setParentalPin(e.target.value);
+                    setParentalError(null);
+                  }}
+                  placeholder="PIN"
+                  className="w-full bg-[#111827] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] tracking-widest text-center focus:outline-none focus:border-[#0ea5e9]"
+                />
+                {parentalError && <div className="text-xs text-[#fca5a5]">{parentalError}</div>}
+                <button
+                  type="submit"
+                  className="w-full bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold py-2.5 rounded-lg transition-colors"
+                >
+                  Desbloquear nesta sessão
+                </button>
+              </form>
+            </div>
+          )}
+
+          {reauthOpen && (
+            <div className="absolute inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <form
+                onSubmit={handleSubmitReauth}
+                className="w-full max-w-sm bg-[#080d18] border border-[#273343] rounded-2xl p-5 shadow-2xl space-y-4"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-sm font-bold text-white">
+                    <ShieldAlert className="w-4 h-4 text-[#0ea5e9]" />
+                    Reautenticar fonte Xtream
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReauthOpen(false);
+                      setReauthPassword("");
+                      setReauthError(null);
+                    }}
+                    className="p-1 rounded-lg text-[#8798ae] hover:bg-[#111827] hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-xs text-[#8798ae]">
+                  Informe novamente a senha da fonte ativa para recarregar o catálogo.
+                </p>
+                <input
+                  type="password"
+                  value={reauthPassword}
+                  onChange={(e) => {
+                    setReauthPassword(e.target.value);
+                    setReauthError(null);
+                  }}
+                  placeholder="Senha"
+                  className="w-full bg-[#111827] border border-[#273343] rounded-lg px-3 py-2 text-[#ebf4ff] focus:outline-none focus:border-[#0ea5e9]"
+                />
+                <label className="flex items-center gap-2 text-xs text-[#cbd5e1]">
+                  <input
+                    type="checkbox"
+                    checked={reauthRemember}
+                    onChange={(e) => setReauthRemember(e.target.checked)}
+                    className="accent-[#0ea5e9]"
+                  />
+                  Lembrar senha neste dispositivo quando o cofre seguro estiver disponível
+                </label>
+                {reauthError && <div className="text-xs text-[#fca5a5]">{reauthError}</div>}
+                <button
+                  type="submit"
+                  className="w-full bg-[#0ea5e9] hover:bg-[#38bdf8] text-white font-semibold py-2.5 rounded-lg transition-colors"
+                >
+                  Reautenticar e recarregar
+                </button>
+              </form>
+            </div>
+          )}
 
           {/* Modal Flutuante de Diagnóstico */}
           {showDiagnostics && (

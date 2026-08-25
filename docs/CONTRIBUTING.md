@@ -57,7 +57,7 @@ python -m pip install -r apps/legacy-qt/requirements.txt
 Antes de abrir qualquer Pull Request, certifique-se de que toda a suíte de testes automatizados está passando com sucesso:
 
 ```powershell
-# Execução da suíte completa (141 testes)
+# Execução da suíte completa
 python -m pytest -v
 
 # Execução focada nos testes do player Qt
@@ -80,7 +80,7 @@ $env:QT_QPA_PLATFORM=""
 
 ## 4. Mapeamento de Cobertura de Testes Automatizados
 
-A suíte possui **135 testes unitários automatizados** distribuídos em 19 arquivos de teste:
+A suíte evolui junto com o projeto. Use `python -m pytest -v` como fonte atual da contagem e dos arquivos coletados. A tabela abaixo registra a cobertura histórica dos módulos principais:
 
 | Arquivo de Teste | Módulos Testados | Quantidade de Testes |
 |---|---|:---:|
@@ -111,7 +111,7 @@ A suíte possui **135 testes unitários automatizados** distribuídos em 19 arqu
 
 Antes de submeter suas alterações:
 
-- [ ] Todos os 135 testes unitários estão passando com sucesso (`python -m unittest discover -s .\tests -v`).
+- [ ] A suíte automatizada está passando com sucesso (`python -m pytest -v`).
 - [ ] O teste de UI em modo offscreen foi executado sem gerar erros ou regressões.
 - [ ] Conexões de rede utilizam TLS estrito e leitura limitada via `network_security.py`.
 - [ ] Nenhuma credencial, token ou endpoint sensível foi incluído no código ou nos testes.

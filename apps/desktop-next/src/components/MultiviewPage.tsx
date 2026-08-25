@@ -14,7 +14,8 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
-import { fetchProfiles, fetchCatalog, getPlaybackTarget } from "../api";
+import { fetchProfiles, fetchCatalog } from "../api";
+import { getPlaybackTarget } from "../api";
 import { Channel, SourceProfile } from "../types";
 import { ChannelLogo } from "./ChannelLogo";
 
@@ -47,6 +48,34 @@ export function MultiviewPage() {
     useRef<HTMLDivElement>(null),
   ];
 
+  useEffect(() => {
+    if (activeAudioSlot >= gridMode) {
+      setActiveAudioSlot(0);
+    }
+  }, [activeAudioSlot, gridMode]);
+
+  useEffect(() => {
+    return () => {
+      invoke("multiview_player_stop_all").catch(() => {});
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activePickerSlot !== null) {
+      activeSlots.forEach((slot) => {
+        if (slot.channel && slot.isPlaying) {
+          invoke("multiview_player_set_rect", { slotId: slot.id, x: -10000, y: -10000, width: 1, height: 1 }).catch(() => {});
+        }
+      });
+      return;
+    }
+    activeSlots.forEach((slot) => {
+      if (slot.channel && slot.isPlaying) {
+        syncSlotVideoRect(slot.id).catch(() => {});
+      }
+    });
+  }, [activePickerSlot, gridMode, slots]);
+
   // Carrega lista de canais
   useEffect(() => {
     async function init() {
@@ -65,26 +94,64 @@ export function MultiviewPage() {
     init();
   }, []);
 
+  function waitForPlayerLayout() {
+    return new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+  }
+
+  function getSlotRect(slotId: number): { x: number; y: number; width: number; height: number } | null {
+    const anchor = slotRefs[slotId]?.current;
+    if (!anchor) return null;
+    const rect = anchor.getBoundingClientRect();
+    const x = Math.round(rect.left);
+    const y = Math.round(rect.top);
+    const width = Math.round(rect.width);
+    const height = Math.round(rect.height);
+    if (width <= 0 || height <= 0) return null;
+    return { x, y, width, height };
+  }
+
+  async function syncSlotVideoRect(slotId: number) {
+    await waitForPlayerLayout();
+    const rect = getSlotRect(slotId);
+    if (!rect) return;
+    await invoke("multiview_player_set_rect", { slotId, ...rect }).catch(() => {});
+  }
+
+  async function playSlot(slotId: number, channel: Channel, muted: boolean) {
+    const url = channel.streamUrl || channel.url;
+    if (!url) return;
+    await waitForPlayerLayout();
+    const rect = getSlotRect(slotId);
+    if (!rect) return;
+    const target = await getPlaybackTarget(url);
+    await invoke("multiview_player_play", {
+      slotId,
+      channelId: channel.name || channel.id,
+      url: target.playbackUrl,
+      httpHost: target.customDnsApplied ? target.logicalHost : undefined,
+      userAgent: target.userAgent || undefined,
+      muted,
+      ...rect,
+    });
+  }
+
   // Seleciona canal para um slot
   async function handleAssignChannel(slotId: number, channel: Channel) {
     setActivePickerSlot(null);
     setPickerSearch("");
+    setActiveAudioSlot(slotId);
 
     setSlots((prev) =>
-      prev.map((s) => (s.id === slotId ? { ...s, channel, isPlaying: true } : s))
+      prev.map((s) => (s.id === slotId ? { ...s, channel, isPlaying: true, isMuted: false } : { ...s, isMuted: true }))
     );
 
     try {
-      if (channel.streamUrl || channel.url) {
-        const target = await getPlaybackTarget(channel.streamUrl || channel.url!);
-        // Se for o slot de áudio primário, carrega no player
-        if (slotId === activeAudioSlot) {
-          await invoke("player_load", { url: target.playbackUrl });
-          await invoke("player_play");
-        }
-      }
+      await playSlot(slotId, channel, false);
+      await invoke("multiview_player_set_audio_focus", { slotId }).catch(() => {});
     } catch (err) {
-      console.error(`Erro ao carregar canal no slot ${slotId}:`, err);
+      console.error("Erro ao carregar canal no slot de Multiview");
     }
   }
 
@@ -97,16 +164,7 @@ export function MultiviewPage() {
         isMuted: s.id !== slotId,
       }))
     );
-    const targetSlot = slots.find((s) => s.id === slotId);
-    if (targetSlot?.channel) {
-      const url = targetSlot.channel.streamUrl || targetSlot.channel.url;
-      if (url) {
-        getPlaybackTarget(url).then((target) => {
-          invoke("player_load", { url: target.playbackUrl });
-          invoke("player_play");
-        });
-      }
-    }
+    invoke("multiview_player_set_audio_focus", { slotId }).catch(() => {});
   }
 
   // Ejeta/Para um slot
@@ -115,7 +173,9 @@ export function MultiviewPage() {
       prev.map((s) => (s.id === slotId ? { ...s, channel: null, isPlaying: false } : s))
     );
     if (slotId === activeAudioSlot) {
-      invoke("player_stop").catch(() => {});
+      invoke("multiview_player_stop_slot", { slotId }).catch(() => {});
+    } else {
+      invoke("multiview_player_stop_slot", { slotId }).catch(() => {});
     }
   }
 
@@ -242,7 +302,7 @@ export function MultiviewPage() {
 
               {/* Área de Visualização do Vídeo */}
               <div
-                ref={slotRefs[idx]}
+                ref={slotRefs[slot.id]}
                 id={`multiview-slot-${slot.id}`}
                 className="flex-1 w-full bg-black relative flex items-center justify-center overflow-hidden"
               >

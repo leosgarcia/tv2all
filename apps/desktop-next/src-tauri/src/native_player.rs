@@ -251,8 +251,12 @@ unsafe impl Send for NativePlayer {}
 
 impl NativePlayer {
     pub fn new(runtime_dir: PathBuf) -> Self {
+        Self::new_with_id(runtime_dir, "main-player")
+    }
+
+    pub fn new_with_id(runtime_dir: PathBuf, player_id: impl Into<String>) -> Self {
         Self {
-            player_id: "main-player".to_string(),
+            player_id: player_id.into(),
             runtime_dir,
             api: None,
             handle: None,
@@ -611,6 +615,7 @@ impl NativePlayer {
         channel_id: &str,
         url: &str,
         http_host: Option<&str>,
+        user_agent: Option<&str>,
     ) -> Result<u128, NativePlayerError> {
         let start = now_ms();
         self.play_start_time = Some(start);
@@ -641,6 +646,14 @@ impl NativePlayer {
             };
             unsafe {
                 (api.set_option_string)(handle, opt_name.as_ptr(), opt_val.as_ptr());
+            }
+
+            if let Some(agent) = user_agent {
+                let opt_name = CString::new("user-agent").unwrap();
+                let opt_val = CString::new(agent).map_err(|_| NativePlayerError::InvalidCommand)?;
+                unsafe {
+                    (api.set_option_string)(handle, opt_name.as_ptr(), opt_val.as_ptr());
+                }
             }
         }
 

@@ -4,6 +4,8 @@ mod native_player;
 
 use native_player::{NativePlaybackStatus, NativePlayer, NativePlayerError};
 use serde::Serialize;
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -35,6 +37,8 @@ struct CursorPosition {
 
 struct AppState {
     player: Mutex<NativePlayer>,
+    multiview_players: Mutex<HashMap<i32, NativePlayer>>,
+    runtime_dir: PathBuf,
     backend: Mutex<ManagedBackend>,
 }
 
@@ -145,12 +149,13 @@ fn player_play(
     channel_id: String,
     url: String,
     http_host: Option<String>,
+    user_agent: Option<String>,
 ) -> Result<ZappingMeasurement, String> {
     let started_at_ms = now_ms();
     let hwnd = window.hwnd().map_err(|err| err.to_string())?;
     let mut player = state.player.lock().map_err(|_| "Player lock poisoned".to_string())?;
     let elapsed = player
-        .play(hwnd.0 as isize, &channel_id, &url, http_host.as_deref())
+        .play(hwnd.0 as isize, &channel_id, &url, http_host.as_deref(), user_agent.as_deref())
         .map_err(player_error)?;
     let completed_at_ms = now_ms();
     Ok(ZappingMeasurement {
@@ -173,6 +178,91 @@ fn player_set_video_rect(
     let scale_factor = window.scale_factor().unwrap_or(1.0);
     let mut player = state.player.lock().map_err(|_| "Player lock poisoned".to_string())?;
     player.set_video_rect(hwnd.0 as isize, scale_factor, x, y, width, height).map_err(player_error)
+}
+
+#[tauri::command]
+fn multiview_player_play(
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+    slot_id: i32,
+    channel_id: String,
+    url: String,
+    http_host: Option<String>,
+    user_agent: Option<String>,
+    muted: bool,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<ZappingMeasurement, String> {
+    let started_at_ms = now_ms();
+    let hwnd = window.hwnd().map_err(|err| err.to_string())?;
+    let scale_factor = window.scale_factor().unwrap_or(1.0);
+    let mut players = state.multiview_players.lock().map_err(|_| "Multiview lock poisoned".to_string())?;
+    let player = players.entry(slot_id).or_insert_with(|| {
+        NativePlayer::new_with_id(state.runtime_dir.clone(), format!("multiview-{}", slot_id))
+    });
+    player
+        .set_video_rect(hwnd.0 as isize, scale_factor, x, y, width, height)
+        .map_err(player_error)?;
+    player.set_mute(muted).map_err(player_error)?;
+    let elapsed = player
+        .play(hwnd.0 as isize, &channel_id, &url, http_host.as_deref(), user_agent.as_deref())
+        .map_err(player_error)?;
+    let completed_at_ms = now_ms();
+    Ok(ZappingMeasurement {
+        started_at_ms,
+        completed_at_ms,
+        elapsed_ms: elapsed,
+    })
+}
+
+#[tauri::command]
+fn multiview_player_set_rect(
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+    slot_id: i32,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), String> {
+    let hwnd = window.hwnd().map_err(|err| err.to_string())?;
+    let scale_factor = window.scale_factor().unwrap_or(1.0);
+    let mut players = state.multiview_players.lock().map_err(|_| "Multiview lock poisoned".to_string())?;
+    if let Some(player) = players.get_mut(&slot_id) {
+        player.set_video_rect(hwnd.0 as isize, scale_factor, x, y, width, height).map_err(player_error)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn multiview_player_set_audio_focus(state: tauri::State<'_, AppState>, slot_id: i32) -> Result<(), String> {
+    let mut players = state.multiview_players.lock().map_err(|_| "Multiview lock poisoned".to_string())?;
+    for (id, player) in players.iter_mut() {
+        player.set_mute(*id != slot_id).map_err(player_error)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn multiview_player_stop_slot(state: tauri::State<'_, AppState>, slot_id: i32) -> Result<(), String> {
+    let mut players = state.multiview_players.lock().map_err(|_| "Multiview lock poisoned".to_string())?;
+    if let Some(mut player) = players.remove(&slot_id) {
+        player.stop().map_err(player_error)?;
+        player.destroy();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn multiview_player_stop_all(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut players = state.multiview_players.lock().map_err(|_| "Multiview lock poisoned".to_string())?;
+    for (_, mut player) in players.drain() {
+        let _ = player.stop();
+        player.destroy();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -322,6 +412,7 @@ fn cursor_position() -> Result<CursorPosition, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let resource_runtime_dir = app
@@ -340,13 +431,15 @@ pub fn run() {
                 resource_runtime_dir
             };
 
-            let mut player = NativePlayer::new(runtime_dir);
+            let mut player = NativePlayer::new(runtime_dir.clone());
             player.set_app_handle(app.handle().clone());
 
             let backend_handle = ManagedBackend::spawn(app.handle());
 
             app.manage(AppState {
                 player: Mutex::new(player),
+                multiview_players: Mutex::new(HashMap::new()),
+                runtime_dir,
                 backend: Mutex::new(backend_handle),
             });
             Ok(())
@@ -355,6 +448,11 @@ pub fn run() {
             player_create,
             player_play,
             player_set_video_rect,
+            multiview_player_play,
+            multiview_player_set_rect,
+            multiview_player_set_audio_focus,
+            multiview_player_stop_slot,
+            multiview_player_stop_all,
             player_stop,
             player_destroy,
             player_set_pause,
@@ -373,4 +471,3 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running TV2All Desktop Next");
 }
-
